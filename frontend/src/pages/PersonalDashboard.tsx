@@ -397,110 +397,90 @@ export default function PersonalDashboard() {
     [t]
   );
 
+  const desktopMenu = (
+    <nav className="flex items-center gap-2">
+      {menuItems.map((item) => {
+        const Icon = item.icon;
+        const isActive = currentPath === item.id;
+        return (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => navigate(item.path)}
+            className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition-all ${
+              isActive
+                ? 'bg-gradient-accent text-white shadow-medium'
+                : 'text-dark-600 hover:bg-dark-100'
+            }`}
+          >
+            <Icon className="w-4 h-4" />
+            <span className="text-sm">{item.label}</span>
+          </button>
+        );
+      })}
+    </nav>
+  );
+
+  const desktopUserActions = (
+    <div className="flex items-center gap-2 md:gap-4">
+      <div className="text-right hidden lg:block">
+        <p className="text-xs md:text-sm font-semibold text-dark-900">{user?.name}</p>
+        <p className="text-[10px] md:text-xs text-slate-500">{user?.email}</p>
+      </div>
+      <button
+        type="button"
+        onClick={logout}
+        className="p-1.5 md:p-2.5 text-dark-600 hover:text-red-600 hover:bg-red-50 rounded-lg md:rounded-xl transition-all duration-200"
+        title={t('personal.logout')}
+      >
+        <LogOut className="w-4 h-4 md:w-5 md:h-5" />
+      </button>
+    </div>
+  );
+
   return (
     <div className="native-app-layout min-h-screen w-full max-w-[100vw] overflow-x-hidden bg-gradient-to-br from-dark-50 via-white to-primary-50">
-      {/* Header — apenas na Home (mobile e desktop) */}
-      {isHome && (
-        <header className="native-app-header bg-white/80 backdrop-blur-xl shadow-soft border-b border-dark-100 z-50">
-          <div className="w-full max-w-7xl mx-auto px-3 sm:px-4 md:px-6 lg:px-8">
-            <div className="flex justify-between items-center h-14 md:h-20">
-              <div className="flex items-center gap-2 md:gap-4">
-                <div className="w-8 h-8 md:w-12 md:h-12 bg-gradient-accent rounded-lg md:rounded-xl flex items-center justify-center shadow-medium">
-                  <GymCodeIcon size={28} className="text-white" />
-                </div>
-                <div>
-                  <h1 className="text-lg md:text-2xl font-display font-bold bg-gradient-accent bg-clip-text text-transparent">
-                    Gym Code
-                  </h1>
-                  <p className="text-[10px] md:text-xs text-slate-500 font-medium">{t('personal.panelTitle')}</p>
-                </div>
+      <header
+        className={`native-app-header bg-white/80 backdrop-blur-xl shadow-soft border-b border-dark-100 z-50 ${
+          isHome ? '' : 'hidden md:block sticky top-0'
+        }`}
+      >
+        <div className="w-full max-w-7xl mx-auto px-3 sm:px-4 md:px-6 lg:px-8">
+          <div className="relative flex items-center h-14 md:h-20">
+            <div
+              className={`items-center gap-2 md:gap-4 shrink-0 min-w-0 ${
+                isHome ? 'flex' : 'hidden md:flex md:invisible md:pointer-events-none'
+              }`}
+              aria-hidden={!isHome}
+            >
+              <div className="w-8 h-8 md:w-12 md:h-12 bg-gradient-accent rounded-lg md:rounded-xl flex items-center justify-center shadow-medium shrink-0">
+                <GymCodeIcon size={28} className="text-white" />
               </div>
-
-              {/* Desktop Menu */}
-              <nav className="hidden md:flex items-center gap-2">
-                {menuItems.map((item) => {
-                  const Icon = item.icon;
-                  const isActive = currentPath === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      onClick={() => navigate(item.path)}
-                      className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition-all ${
-                        isActive
-                          ? 'bg-gradient-accent text-white shadow-medium'
-                          : 'text-dark-600 hover:bg-dark-100'
-                      }`}
-                    >
-                      <Icon className="w-4 h-4" />
-                      <span className="text-sm">{item.label}</span>
-                    </button>
-                  );
-                })}
-              </nav>
-
-              <div className="flex items-center gap-2 md:gap-4">
-                <div className="text-right hidden lg:block">
-                  <p className="text-xs md:text-sm font-semibold text-dark-900">{user?.name}</p>
-                  <p className="text-[10px] md:text-xs text-slate-500">{user?.email}</p>
-                </div>
-                <button
-                  onClick={logout}
-                  className="hidden md:block p-1.5 md:p-2.5 text-dark-600 hover:text-red-600 hover:bg-red-50 rounded-lg md:rounded-xl transition-all duration-200"
-                  title={t('personal.logout')}
-                >
-                  <LogOut className="w-4 h-4 md:w-5 md:h-5" />
-                </button>
+              <div className="min-w-0">
+                <h1 className="text-lg md:text-2xl font-display font-bold bg-gradient-accent bg-clip-text text-transparent truncate">
+                  Gym Code
+                </h1>
+                <p className="text-[10px] md:text-xs text-slate-500 font-medium truncate">
+                  {t('personal.panelTitle')}
+                </p>
               </div>
             </div>
-          </div>
-        </header>
-      )}
 
-      {/* Navegação desktop nas demais telas (sem branding) */}
-      {!isHome && (
-        <nav className="hidden md:block sticky top-0 z-50 bg-white/80 backdrop-blur-xl shadow-soft border-b border-dark-100">
-          <div className="w-full max-w-7xl mx-auto px-3 sm:px-4 md:px-6 lg:px-8">
-            <div className="flex justify-between items-center h-14">
-              <div className="flex items-center gap-2">
-                {menuItems.map((item) => {
-                  const Icon = item.icon;
-                  const isActive = currentPath === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      onClick={() => navigate(item.path)}
-                      className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition-all ${
-                        isActive
-                          ? 'bg-gradient-accent text-white shadow-medium'
-                          : 'text-dark-600 hover:bg-dark-100'
-                      }`}
-                    >
-                      <Icon className="w-4 h-4" />
-                      <span className="text-sm">{item.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="flex items-center gap-2 md:gap-4">
-                <div className="text-right hidden lg:block">
-                  <p className="text-xs md:text-sm font-semibold text-dark-900">{user?.name}</p>
-                  <p className="text-[10px] md:text-xs text-slate-500">{user?.email}</p>
-                </div>
-                <button
-                  onClick={logout}
-                  className="p-1.5 md:p-2.5 text-dark-600 hover:text-red-600 hover:bg-red-50 rounded-lg md:rounded-xl transition-all duration-200"
-                  title={t('personal.logout')}
-                >
-                  <LogOut className="w-4 h-4 md:w-5 md:h-5" />
-                </button>
-              </div>
+            <div className="hidden md:block absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
+              {desktopMenu}
             </div>
+
+            <div className="ml-auto shrink-0 hidden md:block">{desktopUserActions}</div>
           </div>
-        </nav>
-      )}
+        </div>
+      </header>
 
       {/* Main Content */}
-      <main className="native-app-main w-full max-w-7xl mx-auto px-3 sm:px-4 md:px-6 lg:px-8 py-4 md:py-8">
+      <main
+        className={`native-app-main w-full max-w-7xl mx-auto px-3 sm:px-4 md:px-6 lg:px-8 ${
+          isHome ? 'py-4 md:py-8' : 'personal-subpage-main pt-1 pb-4 md:pt-3 md:pb-8'
+        }`}
+      >
         {currentPath === 'home' && <DashboardHome />}
         {currentPath === 'alunos' && <AlunosPage />}
         {currentPath === 'treinos' && <TreinosPage />}
@@ -948,7 +928,7 @@ function AlunosPage() {
 
   return (
     <div className="w-full">
-      <div className="mb-6 md:mb-8">
+      <div className="mb-4 md:mb-6">
         <h2 className="text-2xl md:text-4xl font-display font-bold text-dark-900 mb-1 md:mb-2">
           {t('personal.studentsTitle')}
         </h2>
@@ -1902,7 +1882,7 @@ function TreinosPage() {
 
   return (
     <div className="w-full">
-      <div className="mb-6 md:mb-8">
+      <div className="mb-4 md:mb-6">
         <h2 className="text-2xl md:text-4xl font-display font-bold text-dark-900 mb-1 md:mb-2">
           {t('personal.workouts.title')}
         </h2>
@@ -2419,7 +2399,7 @@ function PerfilPage() {
 
   return (
     <div className="w-full">
-      <div className="mb-6 md:mb-8">
+      <div className="mb-4 md:mb-6">
         <h2 className="text-2xl md:text-4xl font-display font-bold text-dark-900 mb-1 md:mb-2">
           {t('personal.profileTitle')}
         </h2>
