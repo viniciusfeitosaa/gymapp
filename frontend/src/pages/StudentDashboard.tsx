@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, MutableRefObject, useMemo } from 'react';
+import { useState, useEffect, useRef, useCallback, MutableRefObject, useMemo, type MouseEvent } from 'react';
 import confetti from 'canvas-confetti';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -10,6 +10,7 @@ import { useStudentBrand } from '../hooks/useStudentBrand';
 import { AccountDeletionSection } from '../components/AccountDeletionSection';
 import { DeleteAccountModal } from '../components/DeleteAccountModal';
 import { StudentTrainingBlocked } from '../components/StudentTrainingBlocked';
+import { StudentEvolutionPage } from '../components/StudentEvolutionPage';
 import { appLocaleToDateLocale } from '../i18n/dateLocale';
 import { useWeekdayShortMap, type WeekdayValue } from '../i18n/useWeekdayOptions';
 import { applyNativeSafeAreas } from '../lib/applyNativeSafeAreas';
@@ -76,7 +77,7 @@ function FocusModeRestTimer({
 }: {
   rest: string;
   timerId: string;
-  activeTimer: { id: string; remaining: number; total: number } | null;
+  activeTimer: { id: string; remaining: number; total: number; running: boolean } | null;
   doneFlashId: string | null;
   onStart: (id: string, seconds: number) => void;
   onStop: () => void;
@@ -85,8 +86,16 @@ function FocusModeRestTimer({
   const { t } = useTranslation();
   const totalSeconds = parseRestToSeconds(rest);
   const isActive = activeTimer?.id === timerId;
-  const isRunning = isActive && activeTimer.remaining > 0;
+  const isPaused = isActive && !!activeTimer && !activeTimer.running && activeTimer.remaining > 0;
+  const isRunning = isActive && !!activeTimer?.running && activeTimer.remaining > 0;
   const isDone = doneFlashId === timerId;
+
+  const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation();
+    if (totalSeconds === null) return;
+    if (isRunning) onStop();
+    else onStart(timerId, totalSeconds);
+  };
 
   if (totalSeconds === null) {
     return (
@@ -100,47 +109,80 @@ function FocusModeRestTimer({
   }
 
   const progress =
-    isRunning && activeTimer.total > 0
+    isActive && activeTimer && activeTimer.total > 0 && (isRunning || isPaused)
       ? ((activeTimer.total - activeTimer.remaining) / activeTimer.total) * 100
       : isDone
         ? 100
         : 0;
 
+  const timeLabel = isRunning || isPaused
+    ? formatRestCountdown(activeTimer!.remaining)
+    : rest;
+
+  const actionLabel = isDone
+    ? t('student.restTimerDone')
+    : isRunning
+      ? t('student.stopRestTimer')
+      : isPaused
+        ? t('student.resumeRestTimer')
+        : t('student.startRestTimer');
+
+  const iconWrapClass = isRunning
+    ? 'bg-emerald-500/20 ring-emerald-400/35'
+    : isPaused
+      ? 'bg-amber-500/15 ring-amber-400/30'
+      : 'bg-white/10 ring-white/15';
+
+  const iconClass = isRunning ? 'text-emerald-300' : isPaused ? 'text-amber-300' : 'text-white/70';
+
   return (
     <button
       type="button"
-      onClick={() => (isRunning ? onStop() : onStart(timerId, totalSeconds))}
-      className={`relative overflow-hidden rounded-xl border text-left transition-all active:scale-[0.98] ${
-        fullWidth ? 'w-full px-4 py-3' : 'px-3 py-2'
+      onClick={handleClick}
+      className={`relative overflow-hidden rounded-2xl border transition-all active:scale-[0.98] ${
+        fullWidth ? 'w-full px-3 py-2.5' : 'px-3 py-2'
       } ${
         isDone
-          ? 'border-emerald-400/60 bg-emerald-500/25'
+          ? 'border-emerald-400/40 bg-emerald-500/10'
           : isRunning
-            ? 'border-emerald-400/50 bg-emerald-500/20 ring-2 ring-emerald-400/30'
-            : 'border-white/15 bg-white/10 hover:bg-white/20'
+            ? 'border-emerald-400/45 bg-emerald-500/15 ring-1 ring-emerald-400/25'
+            : isPaused
+              ? 'border-amber-400/40 bg-amber-500/10 ring-1 ring-amber-400/20'
+              : 'border-white/15 bg-white/8 hover:bg-white/12'
       }`}
-      aria-label={isRunning ? t('student.stopRestTimer') : t('student.startRestTimer')}
+      aria-label={isDone ? t('student.restartRestTimer') : actionLabel}
     >
       <div
-        className="pointer-events-none absolute inset-y-0 left-0 bg-emerald-400/15 transition-[width] duration-1000 ease-linear"
+        className="pointer-events-none absolute inset-y-0 left-0 bg-emerald-400/20 transition-[width] duration-1000 ease-linear"
         style={{ width: `${progress}%` }}
         aria-hidden
       />
-      <div className="relative flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-[10px] uppercase tracking-wide text-white/60">{t('student.rest')}</p>
-          <p className={`text-sm font-bold ${isDone ? 'text-emerald-100' : 'text-white'}`}>
-            {isDone
-              ? t('student.restTimerDone')
-              : isRunning
-                ? formatRestCountdown(activeTimer.remaining)
-                : rest}
-          </p>
-          {!isRunning && !isDone && (
-            <p className="mt-0.5 text-[10px] font-medium text-white/45">{t('student.startRestTimer')}</p>
-          )}
+      <div className="relative flex items-center gap-3">
+        <div
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ring-1 ${iconWrapClass}`}
+        >
+          <Timer className={`h-5 w-5 ${iconClass}`} />
         </div>
-        <Timer className={`h-4 w-4 shrink-0 ${isRunning || isDone ? 'text-emerald-300' : 'text-white/40'}`} />
+
+        <div className="min-w-0 flex-1 text-center px-1">
+          <p
+            className={`text-base font-bold leading-tight ${
+              isDone ? 'text-emerald-200' : 'text-white'
+            }`}
+          >
+            {actionLabel}
+          </p>
+        </div>
+
+        <div className="shrink-0 min-w-[3.25rem] text-right">
+          <p
+            className={`text-lg font-bold tabular-nums leading-none ${
+              isPaused ? 'text-amber-200' : isDone ? 'text-emerald-200' : 'text-white'
+            }`}
+          >
+            {timeLabel}
+          </p>
+        </div>
       </div>
     </button>
   );
@@ -160,15 +202,29 @@ function FocusModeWorkout({
   const [count, setCount] = useState(3);
   const [finishing, setFinishing] = useState(false);
   const [videoPlayer, setVideoPlayer] = useState<{ embedUrl: string; originalUrl: string } | null>(null);
-  const [restTimer, setRestTimer] = useState<{ id: string; remaining: number; total: number } | null>(null);
+  const [restTimer, setRestTimer] = useState<{
+    id: string;
+    remaining: number;
+    total: number;
+    running: boolean;
+  } | null>(null);
   const [restDoneFlash, setRestDoneFlash] = useState<string | null>(null);
   const restDoneTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const restIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const clearRestInterval = useCallback(() => {
+    if (restIntervalRef.current !== null) {
+      clearInterval(restIntervalRef.current);
+      restIntervalRef.current = null;
+    }
+  }, []);
 
   useEffect(() => {
     return () => {
+      clearRestInterval();
       if (restDoneTimeoutRef.current) clearTimeout(restDoneTimeoutRef.current);
     };
-  }, []);
+  }, [clearRestInterval]);
 
   useEffect(() => {
     if (phase !== 'countdown') return;
@@ -181,29 +237,39 @@ function FocusModeWorkout({
   }, [phase, count]);
 
   useEffect(() => {
-    if (!restTimer || restTimer.remaining <= 0) return;
-    const tick = setTimeout(() => {
+    clearRestInterval();
+    if (!restTimer?.running || restTimer.remaining <= 0) return;
+
+    restIntervalRef.current = setInterval(() => {
       setRestTimer((prev) => {
-        if (!prev) return null;
+        if (!prev?.running) return prev;
         if (prev.remaining <= 1) {
+          clearInterval(restIntervalRef.current!);
+          restIntervalRef.current = null;
           setRestDoneFlash(prev.id);
-          if (restDoneTimeoutRef.current) clearTimeout(restDoneTimeoutRef.current);
-          restDoneTimeoutRef.current = setTimeout(() => setRestDoneFlash(null), 2500);
           return null;
         }
         return { ...prev, remaining: prev.remaining - 1 };
       });
     }, 1000);
-    return () => clearTimeout(tick);
-  }, [restTimer]);
 
-  const startRestTimer = (id: string, seconds: number) => {
+    return clearRestInterval;
+  }, [restTimer?.running, restTimer?.id, clearRestInterval]);
+
+  const startRestTimer = useCallback((id: string, seconds: number) => {
     if (restDoneTimeoutRef.current) clearTimeout(restDoneTimeoutRef.current);
     setRestDoneFlash(null);
-    setRestTimer({ id, remaining: seconds, total: seconds });
-  };
+    setRestTimer((prev) => {
+      if (prev?.id === id && prev.remaining > 0) {
+        return { ...prev, running: true };
+      }
+      return { id, remaining: seconds, total: seconds, running: true };
+    });
+  }, []);
 
-  const stopRestTimer = () => setRestTimer(null);
+  const stopRestTimer = useCallback(() => {
+    setRestTimer((prev) => (prev?.running ? { ...prev, running: false } : prev));
+  }, []);
 
   const handleFinish = async () => {
     try {
@@ -422,6 +488,36 @@ function FocusModeWorkout({
   );
 }
 
+function buildPersonalWhatsappUrl(phone: string | null | undefined): string | null {
+  if (!phone) return null;
+  const digits = phone.replace(/\D/g, '');
+  if (digits.length < 10) return null;
+  const number = digits.length <= 11 ? `55${digits}` : digits;
+  return `https://wa.me/${number}`;
+}
+
+function StudentPersonalWhatsappLink({ className = '' }: { className?: string }) {
+  const { t } = useTranslation();
+  const { user } = useAuth();
+  const whatsappUrl = buildPersonalWhatsappUrl(user?.personalTrainer?.phone);
+
+  if (!whatsappUrl) return null;
+
+  return (
+    <a
+      href={whatsappUrl}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={`inline-flex items-center gap-1.5 shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[#128C7E] bg-[#25D366]/8 hover:bg-[#25D366]/14 border border-[#25D366]/20 hover:border-[#25D366]/35 transition-colors ${className}`}
+    >
+      <svg className="w-3.5 h-3.5 shrink-0" fill="currentColor" viewBox="0 0 24 24" aria-hidden>
+        <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/>
+      </svg>
+      {t('student.personalWhatsapp')}
+    </a>
+  );
+}
+
 export default function StudentDashboard() {
   const { t } = useTranslation();
   const { user, updateUser } = useAuth();
@@ -509,6 +605,7 @@ export default function StudentDashboard() {
         {currentPath === 'treinos' && !trainingBlocked && (
           <StudentTreinosPage onStartFocusMode={setFocusWorkout} refetchLogsRef={refetchLogsRef} />
         )}
+        {currentPath === 'evolucao' && <StudentEvolutionPage />}
         {currentPath === 'perfil' && <StudentPerfilPage />}
       </main>
 
@@ -656,40 +753,22 @@ function StudentDashboardHome({
     return () => clearTimeout(t);
   }, [todayCompleted, todayWorkout]);
 
-  const personalPhone = user?.personalTrainer?.phone;
-  const whatsappUrl = personalPhone
-    ? (() => {
-        const digits = personalPhone.replace(/\D/g, '');
-        if (digits.length < 10) return null;
-        const number = digits.length <= 11 ? '55' + digits : digits;
-        return `https://wa.me/${number}`;
-      })()
-    : null;
+  const greetingKey = useMemo(() => {
+    const hour = new Date().getHours();
+    if (hour >= 5 && hour < 12) return 'greetingMorning';
+    if (hour >= 12 && hour < 18) return 'greetingAfternoon';
+    return 'greetingEvening';
+  }, []);
 
   return (
     <div className="pb-20 md:pb-0">
-      <div className="mb-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h2 className="text-xl md:text-2xl font-display font-bold text-dark-900 mb-1.5">
-            {t('student.welcome', {
-              name: user?.name?.split(' ')[0] || t('student.defaultName'),
-            })}
-          </h2>
-          <p className="text-dark-500 text-sm md:text-base">{t('student.trainToday')}</p>
-        </div>
-        {whatsappUrl && (
-          <a
-            href={whatsappUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-sm font-semibold text-white bg-[#25D366] hover:bg-[#20BD5A] shadow-medium transition-colors shrink-0"
-          >
-            <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden>
-              <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/>
-            </svg>
-            {t('student.personalWhatsapp')}
-          </a>
-        )}
+      <div className="mt-5 md:mt-7 mb-8">
+        <h2 className="text-xl md:text-2xl font-display font-bold text-dark-900 mb-1.5">
+          {t(`student.${greetingKey}`, {
+            name: user?.name?.split(' ')[0] || t('student.defaultName'),
+          })}
+        </h2>
+        <p className="student-greeting-tagline">{t('student.trainToday')}</p>
       </div>
 
       {/* Today's Info */}
@@ -733,7 +812,7 @@ function StudentDashboardHome({
           </p>
         )}
         {streakStats !== null && (
-          <div className="mt-4 pt-4 border-t border-dark-200/60 flex flex-wrap items-center gap-4">
+          <div className="mt-4 pt-4 border-t border-dark-200/60 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <span className="text-2xl" aria-hidden>🔥</span>
               <div>
@@ -741,9 +820,22 @@ function StudentDashboardHome({
                 <p className="text-dark-500 text-xs font-medium">{t('student.streakDays')}</p>
               </div>
             </div>
+            <button
+              type="button"
+              onClick={() => navigate('/student/evolucao')}
+              className="student-evolution-link"
+              aria-label={t('student.viewEvolution')}
+            >
+              <span className="student-evolution-link__text">{t('student.evolutionLinkLabel')}</span>
+              <ChevronRight className="student-evolution-link__chevron h-4 w-4" strokeWidth={2.25} aria-hidden />
+            </button>
           </div>
         )}
         </div>
+      </div>
+
+      <div className="flex justify-center mb-3">
+        <StudentPersonalWhatsappLink />
       </div>
 
       {loading ? (

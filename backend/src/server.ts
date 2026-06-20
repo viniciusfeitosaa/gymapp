@@ -12,6 +12,8 @@ import { progressRoutes } from './routes/progress.routes';
 import { subscriptionRoutes } from './routes/subscription.routes';
 import { personalRoutes } from './routes/personal.routes';
 import { webhooksRoutes } from './routes/webhooks.routes';
+import { deviceRoutes } from './routes/device.routes';
+import { notificationRoutes } from './routes/notification.routes';
 
 // Carregar variáveis de ambiente ANTES de qualquer outra coisa
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
@@ -85,6 +87,8 @@ app.use('/api/progress', progressRoutes);
 app.use('/api/subscription', subscriptionRoutes);
 app.use('/api/personal', personalRoutes);
 app.use('/api/webhooks', webhooksRoutes);
+app.use('/api/devices', deviceRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 // Rota raiz - informações da API
 app.get('/', (req, res) => {
@@ -98,7 +102,9 @@ app.get('/', (req, res) => {
       students: '/api/students',
       workouts: '/api/workouts',
       messages: '/api/messages',
-      progress: '/api/progress'
+      progress: '/api/progress',
+      notifications: '/api/notifications',
+      devices: '/api/devices'
     },
     documentation: 'https://github.com/viniciusfeitosaa/gymapp'
   });

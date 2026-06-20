@@ -69,6 +69,9 @@
   },
   "student": {
     "welcome": "Bem-vindo, {{name}}! 👋",
+    "greetingMorning": "Bom dia, {{name}}! 👋",
+    "greetingAfternoon": "Boa tarde, {{name}}! 👋",
+    "greetingEvening": "Boa noite, {{name}}! 👋",
     "defaultName": "Aluno",
     "workoutToday": "Você tem treino hoje!",
     "restDay": "Dia de descanso",
@@ -77,6 +80,67 @@
     "today": "Hoje",
     "todayWorkoutDone": "Treino de hoje concluído!",
     "streakDays": "dias seguidos",
+    "viewEvolution": "Ver evolução",
+    "evolutionLinkLabel": "Evolução",
+    "evolutionEyebrow": "Progresso",
+    "evolutionTitle": "Sua evolução",
+    "evolutionSubtitle": "Dias de treino por mês e comparativo dos últimos meses.",
+    "evolutionWorkoutDays_one": "{{count}} dia de treino",
+    "evolutionWorkoutDays_other": "{{count}} dias de treino",
+    "evolutionNoWorkouts": "Nenhum treino registrado neste mês.",
+    "evolutionComparison": "Comparativo mensal",
+    "evolutionComparisonHint": "Últimos 6 meses — dias em que você treinou.",
+    "evolutionMotivationLevel": "Nível {{level}}",
+    "evolutionMotivation": {
+      "empty": {
+        "badge": "Iniciante",
+        "title": "Sua história começa agora",
+        "message": "Registre seu primeiro treino e veja este gráfico ganhar vida mês a mês."
+      },
+      "firstSteps": {
+        "badge": "Iniciante",
+        "title": "Primeiros passos",
+        "message": "Você já começou — {{count}} dia(s) neste mês. Cada treino conta para subir de nível."
+      },
+      "comeback": {
+        "badge": "Retomada",
+        "title": "Hora de voltar forte",
+        "message": "Um mês mais leve não apaga seu progresso. O próximo treino recomeça a evolução."
+      },
+      "improving": {
+        "badge": "Em evolução",
+        "title": "Subindo de nível",
+        "message": "Este mês já superou o anterior com {{count}} dias de treino. Mantenha o ritmo."
+      },
+      "steady": {
+        "badge": "Consistente",
+        "title": "Ritmo constante",
+        "message": "{{total}} dias nos últimos 6 meses. Consistência vence intensidade — continue assim."
+      },
+      "strong": {
+        "badge": "Avançado",
+        "title": "Em alta",
+        "message": "Sua dedicação aparece nos números: {{count}} dias este mês e ofensiva de {{streak}}."
+      },
+      "elite": {
+        "badge": "Elite",
+        "title": "Nível máximo",
+        "message": "Disciplina rara — {{total}} dias em 6 meses. Você é referência para si mesmo."
+      }
+    },
+    "evolutionDayWithWorkout": "Dia {{day}} — treino realizado",
+    "backToHome": "Voltar ao início",
+    "previousMonth": "Mês anterior",
+    "nextMonth": "Próximo mês",
+    "evolutionWeekday": {
+      "mon": "S",
+      "tue": "T",
+      "wed": "Q",
+      "thu": "Q",
+      "fri": "S",
+      "sat": "S",
+      "sun": "D"
+    },
     "personalWhatsapp": "WhatsApp do Personal",
     "prepare": "Preparar...",
     "exit": "Sair",
@@ -85,9 +149,11 @@
     "reps": "Reps",
     "repetitions": "Repetições",
     "rest": "Descanso",
-    "startRestTimer": "Toque para iniciar",
-    "stopRestTimer": "Parar timer de descanso",
-    "restTimerDone": "Pronto!",
+    "startRestTimer": "Iniciar descanso",
+    "resumeRestTimer": "Continuar descanso",
+    "stopRestTimer": "Pausar descanso",
+    "restTimerDone": "Descanso finalizado",
+    "restartRestTimer": "Reiniciar descanso",
     "weight": "Peso",
     "execution": "Execução",
     "visualReference": "Referência visual",
@@ -352,6 +418,12 @@
   "personal": {
     "panelTitle": "Painel do Personal Trainer",
     "logout": "Sair",
+    "notifications": {
+      "title": "Notificações",
+      "empty": "Nenhuma notificação por enquanto.",
+      "loading": "Carregando...",
+      "markAllRead": "Marcar todas como lidas"
+    },
     "hello": "Olá, {{name}}!",
     "welcomePanel": "Bem-vindo ao seu painel de controle",
     "weekSummary": "Resumo da semana",
@@ -403,8 +475,22 @@
       "phone": "Telefone",
       "phonePlaceholder": "(11) 99999-9999",
       "birthDate": "Data de Nascimento",
+      "personalData": "Dados pessoais",
+      "anthropometricData": "Medidas antropométricas",
+      "anthropometricHint": "Todos os campos são opcionais. Circunferências em cm — preencha só o que tiver na avaliação.",
       "weight": "Peso (kg)",
       "height": "Altura (cm)",
+      "bodyFatPercent": "% Gordura corporal",
+      "muscleMassPercent": "% Massa muscular",
+      "chestCm": "Peito / tórax (cm)",
+      "waistCm": "Cintura (cm)",
+      "hipCm": "Quadril (cm)",
+      "rightArmCm": "Braço direito (cm)",
+      "leftArmCm": "Braço esquerdo (cm)",
+      "rightThighCm": "Coxa direita (cm)",
+      "leftThighCm": "Coxa esquerda (cm)",
+      "rightCalfCm": "Panturrilha direita (cm)",
+      "leftCalfCm": "Panturrilha esquerda (cm)",
       "paymentDueDay": "Dia do pagamento (opcional)",
       "paymentDueDayPlaceholder": "Ex: 10",
       "paymentDueDayHint": "Dia do mês em que o aluno costuma pagar. Ajuda a lembrar quando bloquear o acesso.",

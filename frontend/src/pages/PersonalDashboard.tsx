@@ -17,6 +17,7 @@ import { ExerciseImageUpload } from '../components/ExerciseImageUpload';
 import { resolveAssetUrl } from '../lib/resolveAssetUrl';
 import { appLocaleToDateLocale } from '../i18n/dateLocale';
 import { useWeekdayOptions, useWeekdayShortMap } from '../i18n/useWeekdayOptions';
+import { PersonalNotificationCenter } from '../components/PersonalNotificationCenter';
 import { applyNativeSafeAreas } from '../lib/applyNativeSafeAreas';
 
 interface Student {
@@ -27,6 +28,17 @@ interface Student {
   email?: string;
   weight?: number;
   height?: number;
+  bodyFatPercent?: number | null;
+  muscleMassPercent?: number | null;
+  chestCm?: number | null;
+  waistCm?: number | null;
+  hipCm?: number | null;
+  rightArmCm?: number | null;
+  leftArmCm?: number | null;
+  rightThighCm?: number | null;
+  leftThighCm?: number | null;
+  rightCalfCm?: number | null;
+  leftCalfCm?: number | null;
   trainingDays: string[];
   paymentDueDay?: number | null;
   isTrainingBlocked?: boolean;
@@ -423,6 +435,7 @@ export default function PersonalDashboard() {
 
   const desktopUserActions = (
     <div className="flex items-center gap-2 md:gap-4">
+      <PersonalNotificationCenter />
       <div className="text-right hidden lg:block">
         <p className="text-xs md:text-sm font-semibold text-dark-900">{user?.name}</p>
         <p className="text-[10px] md:text-xs text-slate-500">{user?.email}</p>
@@ -446,21 +459,21 @@ export default function PersonalDashboard() {
         }`}
       >
         <div className="w-full max-w-7xl mx-auto px-3 sm:px-4 md:px-6 lg:px-8">
-          <div className="relative flex items-center h-14 md:h-20">
+          <div className="relative flex items-center h-16 md:h-24">
             <div
-              className={`items-center gap-2 md:gap-4 shrink-0 min-w-0 ${
+              className={`items-center gap-3 md:gap-4 shrink-0 min-w-0 ${
                 isHome ? 'flex' : 'hidden md:flex md:invisible md:pointer-events-none'
               }`}
               aria-hidden={!isHome}
             >
-              <div className="w-8 h-8 md:w-12 md:h-12 bg-gradient-accent rounded-lg md:rounded-xl flex items-center justify-center shadow-medium shrink-0">
-                <GymCodeIcon size={28} className="text-white" />
+              <div className="w-10 h-10 md:w-14 md:h-14 bg-gradient-accent rounded-xl md:rounded-2xl flex items-center justify-center shadow-medium shrink-0">
+                <GymCodeIcon size={36} className="text-white" />
               </div>
               <div className="min-w-0">
-                <h1 className="text-lg md:text-2xl font-display font-bold bg-gradient-accent bg-clip-text text-transparent truncate">
+                <h1 className="text-xl md:text-3xl font-display font-bold bg-gradient-accent bg-clip-text text-transparent truncate">
                   Gym Code
                 </h1>
-                <p className="text-[10px] md:text-xs text-slate-500 font-medium truncate">
+                <p className="text-xs md:text-sm text-slate-500 font-medium truncate">
                   {t('personal.panelTitle')}
                 </p>
               </div>
@@ -470,10 +483,23 @@ export default function PersonalDashboard() {
               {desktopMenu}
             </div>
 
-            <div className="ml-auto shrink-0 hidden md:block">{desktopUserActions}</div>
+            <div className="ml-auto shrink-0 flex items-center gap-1">
+              {isHome && (
+                <div className="md:hidden">
+                  <PersonalNotificationCenter iconClassName="w-5 h-5" />
+                </div>
+              )}
+              <div className="hidden md:block">{desktopUserActions}</div>
+            </div>
           </div>
         </div>
       </header>
+
+      {!isHome && (
+        <div className="md:hidden fixed top-[calc(var(--safe-top,0px)+0.5rem)] right-3 z-40">
+          <PersonalNotificationCenter iconClassName="w-5 h-5" />
+        </div>
+      )}
 
       {/* Main Content */}
       <main
@@ -578,13 +604,13 @@ function DashboardStatCard({
 
   return (
     <div className={`rounded-2xl border shadow-soft ${toneClasses.wrap} ${featured ? 'p-5 md:p-6' : 'p-4'}`}>
-      <div className={`flex items-center ${featured ? 'gap-4' : 'gap-3'}`}>
+      <div className="flex items-center gap-3">
         <div
-          className={`flex shrink-0 items-center justify-center shadow-soft ${toneClasses.icon} ${
-            featured ? 'h-14 w-14 rounded-2xl' : 'h-11 w-11 rounded-xl'
+          className={`flex shrink-0 items-center justify-center ${toneClasses.icon} ${
+            featured ? 'h-10 w-10 rounded-xl shadow-medium' : 'h-11 w-11 rounded-xl shadow-soft'
           }`}
         >
-          <Icon className={featured ? 'h-6 w-6' : 'h-5 w-5'} />
+          <Icon className="h-5 w-5" />
         </div>
         <div className="min-w-0">
           <p
@@ -649,7 +675,7 @@ function DashboardHome() {
   
   return (
     <div className="w-full">
-      <div className="mb-5 md:mb-6">
+      <div className="pt-2.5 mb-5 md:mb-6">
         <div className="flex items-center gap-2">
           <h2 className="text-xl md:text-2xl font-display font-bold text-dark-900">
             {t('personal.hello', { name: user?.name?.split(' ')[0] || '' })}
@@ -928,7 +954,7 @@ function AlunosPage() {
 
   return (
     <div className="w-full">
-      <div className="mb-4 md:mb-6">
+      <div className="pt-2.5 mb-4 md:mb-6">
         <h2 className="text-2xl md:text-4xl font-display font-bold text-dark-900 mb-1 md:mb-2">
           {t('personal.studentsTitle')}
         </h2>
@@ -1204,17 +1230,242 @@ function StudentCard({
   );
 }
 
+type BodyMeasureFieldKey =
+  | 'weight'
+  | 'height'
+  | 'bodyFatPercent'
+  | 'muscleMassPercent'
+  | 'chestCm'
+  | 'waistCm'
+  | 'hipCm'
+  | 'rightArmCm'
+  | 'leftArmCm'
+  | 'rightThighCm'
+  | 'leftThighCm'
+  | 'rightCalfCm'
+  | 'leftCalfCm';
+
+const BODY_MEASURE_FIELDS: {
+  key: BodyMeasureFieldKey;
+  step: string;
+  placeholder: string;
+  max?: number;
+}[] = [
+  { key: 'weight', step: '0.1', placeholder: '75.5' },
+  { key: 'height', step: '0.1', placeholder: '175' },
+  { key: 'bodyFatPercent', step: '0.1', placeholder: '18', max: 100 },
+  { key: 'muscleMassPercent', step: '0.1', placeholder: '42', max: 100 },
+  { key: 'chestCm', step: '0.1', placeholder: '100' },
+  { key: 'waistCm', step: '0.1', placeholder: '80' },
+  { key: 'hipCm', step: '0.1', placeholder: '95' },
+  { key: 'rightArmCm', step: '0.1', placeholder: '35' },
+  { key: 'leftArmCm', step: '0.1', placeholder: '35' },
+  { key: 'rightThighCm', step: '0.1', placeholder: '55' },
+  { key: 'leftThighCm', step: '0.1', placeholder: '55' },
+  { key: 'rightCalfCm', step: '0.1', placeholder: '38' },
+  { key: 'leftCalfCm', step: '0.1', placeholder: '38' },
+];
+
+function emptyBodyMeasures(): Record<BodyMeasureFieldKey, string> {
+  return Object.fromEntries(BODY_MEASURE_FIELDS.map(({ key }) => [key, ''])) as Record<
+    BodyMeasureFieldKey,
+    string
+  >;
+}
+
+function measureToFormValue(value?: number | null): string {
+  return value != null ? String(value) : '';
+}
+
+function parseOptionalMeasure(value: string): number | undefined {
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  const parsed = parseFloat(trimmed.replace(',', '.'));
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+function buildBodyMeasuresPayload(formData: StudentFormData, emptyAsNull = false) {
+  return Object.fromEntries(
+    BODY_MEASURE_FIELDS.map(({ key }) => {
+      const trimmed = formData[key].trim();
+      if (!trimmed) return [key, emptyAsNull ? null : undefined];
+      const parsed = parseOptionalMeasure(formData[key]);
+      return [key, parsed ?? (emptyAsNull ? null : undefined)];
+    })
+  ) as Record<BodyMeasureFieldKey, number | null | undefined>;
+}
+
+function studentToFormMeasures(student: Student): Record<BodyMeasureFieldKey, string> {
+  return Object.fromEntries(
+    BODY_MEASURE_FIELDS.map(({ key }) => [key, measureToFormValue(student[key as keyof Student] as number | null | undefined)])
+  ) as Record<BodyMeasureFieldKey, string>;
+}
+
+type StudentFormData = {
+  name: string;
+  email: string;
+  phone: string;
+  birthDate: string;
+  trainingDays: string[];
+  paymentDueDay: string;
+} & Record<BodyMeasureFieldKey, string>;
+
+function StudentFormFields({
+  formData,
+  setFormData,
+  daysOfWeek,
+  toggleDay,
+  paymentHintKey = 'paymentDueDayHint',
+}: {
+  formData: StudentFormData;
+  setFormData: React.Dispatch<React.SetStateAction<StudentFormData>>;
+  daysOfWeek: ReturnType<typeof useWeekdayOptions>;
+  toggleDay: (day: string) => void;
+  paymentHintKey?: 'paymentDueDayHint' | 'paymentDueDayHintShort';
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <>
+      <section className="student-form-section">
+        <h4 className="student-form-section__title">{t('personal.studentForm.personalData')}</h4>
+        <div className="space-y-4">
+          <div>
+            <label className="block text-sm font-semibold text-dark-700 mb-2">
+              {t('personal.studentForm.fullName')}
+            </label>
+            <input
+              type="text"
+              required
+              value={formData.name}
+              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+              className="input-modern"
+              placeholder={t('personal.studentForm.fullNamePlaceholder')}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-semibold text-dark-700 mb-2">
+                {t('personal.studentForm.email')}
+              </label>
+              <input
+                type="email"
+                value={formData.email}
+                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                className="input-modern"
+                placeholder={t('personal.studentForm.emailPlaceholder')}
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-semibold text-dark-700 mb-2">
+                {t('personal.studentForm.phone')}
+              </label>
+              <input
+                type="tel"
+                value={formData.phone}
+                onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                className="input-modern"
+                placeholder={t('personal.studentForm.phonePlaceholder')}
+              />
+            </div>
+          </div>
+
+          <div className="sm:max-w-xs">
+            <label className="block text-sm font-semibold text-dark-700 mb-2">
+              {t('personal.studentForm.birthDate')}
+            </label>
+            <input
+              type="date"
+              value={formData.birthDate}
+              onChange={(e) => setFormData({ ...formData, birthDate: e.target.value })}
+              className="input-modern"
+            />
+          </div>
+        </div>
+      </section>
+
+      <section className="student-form-section">
+        <h4 className="student-form-section__title">{t('personal.studentForm.anthropometricData')}</h4>
+        <p className="text-xs text-dark-500 -mt-2 mb-4 leading-relaxed">
+          {t('personal.studentForm.anthropometricHint')}
+        </p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {BODY_MEASURE_FIELDS.map(({ key, step, placeholder, max }) => (
+            <div key={key}>
+              <label className="block text-sm font-semibold text-dark-700 mb-2">
+                {t(`personal.studentForm.${key}`)}
+              </label>
+              <input
+                type="number"
+                step={step}
+                min={0}
+                max={max}
+                value={formData[key]}
+                onChange={(e) => setFormData({ ...formData, [key]: e.target.value })}
+                className="input-modern"
+                placeholder={placeholder}
+              />
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <div className="space-y-4">
+        <div>
+          <label className="block text-sm font-semibold text-dark-700 mb-2">
+            {t('personal.studentForm.paymentDueDay')}
+          </label>
+          <input
+            type="number"
+            min={1}
+            max={31}
+            value={formData.paymentDueDay}
+            onChange={(e) => setFormData({ ...formData, paymentDueDay: e.target.value })}
+            className="input-modern w-full sm:max-w-[10rem]"
+            placeholder={t('personal.studentForm.paymentDueDayPlaceholder')}
+          />
+          <p className="text-xs text-dark-500 mt-1.5">{t(`personal.studentForm.${paymentHintKey}`)}</p>
+        </div>
+
+        <div>
+          <label className="block text-sm font-semibold text-dark-700 mb-3">
+            {t('personal.studentForm.trainingDays')}
+          </label>
+          <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+            {daysOfWeek.map((day) => (
+              <button
+                key={day.value}
+                type="button"
+                onClick={() => toggleDay(day.value)}
+                className={`px-2 py-2 sm:px-4 sm:py-2.5 rounded-lg font-semibold text-xs sm:text-sm transition-all ${
+                  formData.trainingDays.includes(day.value)
+                    ? 'bg-gradient-accent text-white shadow-medium'
+                    : 'bg-dark-50 text-dark-600 hover:bg-dark-100'
+                }`}
+              >
+                <span className="sm:hidden">{day.short}</span>
+                <span className="hidden sm:inline">{day.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
 function AddStudentModal({ onClose, onSuccess }: { onClose: () => void; onSuccess: () => void }) {
   const { t } = useTranslation();
   const daysOfWeek = useWeekdayOptions(true);
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState<StudentFormData>({
     name: '',
     email: '',
     phone: '',
     birthDate: '',
-    weight: '',
-    height: '',
-    trainingDays: [] as string[],
+    ...emptyBodyMeasures(),
+    trainingDays: [],
     paymentDueDay: '',
   });
   const [error, setError] = useState('');
@@ -1242,8 +1493,7 @@ function AddStudentModal({ onClose, onSuccess }: { onClose: () => void; onSucces
         email: formData.email || undefined,
         phone: formData.phone || undefined,
         birthDate: formData.birthDate || undefined,
-        weight: formData.weight ? parseFloat(formData.weight) : undefined,
-        height: formData.height ? parseFloat(formData.height) : undefined,
+        ...buildBodyMeasuresPayload(formData),
         trainingDays: formData.trainingDays,
         paymentDueDay: paymentDueDay && paymentDueDay >= 1 && paymentDueDay <= 31 ? paymentDueDay : undefined,
       };
@@ -1318,137 +1568,19 @@ function AddStudentModal({ onClose, onSuccess }: { onClose: () => void; onSucces
           </div>
 
           <div className="modal-panel-body">
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form onSubmit={handleSubmit} className="space-y-6">
           {error && (
             <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl">
               {error}
             </div>
           )}
 
-          <div>
-            <label className="block text-sm font-semibold text-dark-700 mb-2">
-              {t('personal.studentForm.fullName')}
-            </label>
-            <input
-              type="text"
-              required
-              value={formData.name}
-              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-              className="input-modern"
-              placeholder={t('personal.studentForm.fullNamePlaceholder')}
-            />
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-semibold text-dark-700 mb-2">
-                {t('personal.studentForm.email')}
-              </label>
-              <input
-                type="email"
-                value={formData.email}
-                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                className="input-modern"
-                placeholder={t('personal.studentForm.emailPlaceholder')}
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-semibold text-dark-700 mb-2">
-                {t('personal.studentForm.phone')}
-              </label>
-              <input
-                type="tel"
-                value={formData.phone}
-                onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                className="input-modern"
-                placeholder={t('personal.studentForm.phonePlaceholder')}
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div>
-              <label className="block text-sm font-semibold text-dark-700 mb-2">
-                {t('personal.studentForm.birthDate')}
-              </label>
-              <input
-                type="date"
-                value={formData.birthDate}
-                onChange={(e) => setFormData({ ...formData, birthDate: e.target.value })}
-                className="input-modern"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-semibold text-dark-700 mb-2">
-                {t('personal.studentForm.weight')}
-              </label>
-              <input
-                type="number"
-                step="0.1"
-                value={formData.weight}
-                onChange={(e) => setFormData({ ...formData, weight: e.target.value })}
-                className="input-modern"
-                placeholder="75.5"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-semibold text-dark-700 mb-2">
-                {t('personal.studentForm.height')}
-              </label>
-              <input
-                type="number"
-                step="0.1"
-                value={formData.height}
-                onChange={(e) => setFormData({ ...formData, height: e.target.value })}
-                className="input-modern"
-                placeholder="175"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-sm font-semibold text-dark-700 mb-2">
-              {t('personal.studentForm.paymentDueDay')}
-            </label>
-            <input
-              type="number"
-              min={1}
-              max={31}
-              value={formData.paymentDueDay}
-              onChange={(e) => setFormData({ ...formData, paymentDueDay: e.target.value })}
-              className="input-modern w-full sm:max-w-[10rem]"
-              placeholder={t('personal.studentForm.paymentDueDayPlaceholder')}
-            />
-            <p className="text-xs text-dark-500 mt-1.5">
-              {t('personal.studentForm.paymentDueDayHint')}
-            </p>
-          </div>
-
-          <div>
-            <label className="block text-sm font-semibold text-dark-700 mb-3">
-              {t('personal.studentForm.trainingDays')}
-            </label>
-            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-              {daysOfWeek.map((day) => (
-                <button
-                  key={day.value}
-                  type="button"
-                  onClick={() => toggleDay(day.value)}
-                  className={`px-2 py-2 sm:px-4 sm:py-2.5 rounded-lg font-semibold text-xs sm:text-sm transition-all ${
-                    formData.trainingDays.includes(day.value)
-                      ? 'bg-gradient-accent text-white shadow-medium'
-                      : 'bg-dark-50 text-dark-600 hover:bg-dark-100'
-                  }`}
-                >
-                  <span className="sm:hidden">{day.short}</span>
-                  <span className="hidden sm:inline">{day.label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
+          <StudentFormFields
+            formData={formData}
+            setFormData={setFormData}
+            daysOfWeek={daysOfWeek}
+            toggleDay={toggleDay}
+          />
 
           <div className="flex flex-col-reverse sm:flex-row gap-3 pt-2">
             <button
@@ -1477,13 +1609,12 @@ function AddStudentModal({ onClose, onSuccess }: { onClose: () => void; onSucces
 function EditStudentModal({ student, onClose, onSuccess }: { student: Student; onClose: () => void; onSuccess: () => void }) {
   const { t } = useTranslation();
   const daysOfWeek = useWeekdayOptions(true);
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState<StudentFormData>({
     name: student.name,
     email: student.email || '',
     phone: student.phone || '',
     birthDate: '',
-    weight: student.weight != null ? String(student.weight) : '',
-    height: student.height != null ? String(student.height) : '',
+    ...studentToFormMeasures(student),
     trainingDays: student.trainingDays || [],
     paymentDueDay: student.paymentDueDay != null ? String(student.paymentDueDay) : '',
   });
@@ -1510,8 +1641,7 @@ function EditStudentModal({ student, onClose, onSuccess }: { student: Student; o
         email: formData.email || undefined,
         phone: formData.phone || undefined,
         birthDate: formData.birthDate || undefined,
-        weight: formData.weight ? parseFloat(formData.weight) : undefined,
-        height: formData.height ? parseFloat(formData.height) : undefined,
+        ...buildBodyMeasuresPayload(formData, true),
         trainingDays: formData.trainingDays,
         paymentDueDay:
           paymentDueDay && paymentDueDay >= 1 && paymentDueDay <= 31 ? paymentDueDay : null,
@@ -1536,62 +1666,17 @@ function EditStudentModal({ student, onClose, onSuccess }: { student: Student; o
             </button>
           </div>
           <div className="modal-panel-body">
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form onSubmit={handleSubmit} className="space-y-6">
           {error && (
             <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl">{error}</div>
           )}
-          <div>
-            <label className="block text-sm font-semibold text-dark-700 mb-2">{t('personal.studentForm.fullName')}</label>
-            <input type="text" required value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} className="input-modern" placeholder={t('personal.studentForm.fullNamePlaceholder')} />
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-semibold text-dark-700 mb-2">{t('personal.studentForm.email')}</label>
-              <input type="email" value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} className="input-modern" placeholder={t('personal.studentForm.emailPlaceholder')} />
-            </div>
-            <div>
-              <label className="block text-sm font-semibold text-dark-700 mb-2">{t('personal.studentForm.phone')}</label>
-              <input type="tel" value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: e.target.value })} className="input-modern" placeholder={t('personal.studentForm.phonePlaceholder')} />
-            </div>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div>
-              <label className="block text-sm font-semibold text-dark-700 mb-2">{t('personal.studentForm.birthDate')}</label>
-              <input type="date" value={formData.birthDate} onChange={(e) => setFormData({ ...formData, birthDate: e.target.value })} className="input-modern" />
-            </div>
-            <div>
-              <label className="block text-sm font-semibold text-dark-700 mb-2">{t('personal.studentForm.weight')}</label>
-              <input type="number" step="0.1" value={formData.weight} onChange={(e) => setFormData({ ...formData, weight: e.target.value })} className="input-modern" placeholder="75.5" />
-            </div>
-            <div>
-              <label className="block text-sm font-semibold text-dark-700 mb-2">{t('personal.studentForm.height')}</label>
-              <input type="number" step="0.1" value={formData.height} onChange={(e) => setFormData({ ...formData, height: e.target.value })} className="input-modern" placeholder="175" />
-            </div>
-          </div>
-          <div>
-            <label className="block text-sm font-semibold text-dark-700 mb-2">{t('personal.studentForm.paymentDueDay')}</label>
-            <input
-              type="number"
-              min={1}
-              max={31}
-              value={formData.paymentDueDay}
-              onChange={(e) => setFormData({ ...formData, paymentDueDay: e.target.value })}
-              className="input-modern w-full sm:max-w-[10rem]"
-              placeholder={t('personal.studentForm.paymentDueDayPlaceholder')}
-            />
-            <p className="text-xs text-dark-500 mt-1.5">{t('personal.studentForm.paymentDueDayHintShort')}</p>
-          </div>
-          <div>
-            <label className="block text-sm font-semibold text-dark-700 mb-3">{t('personal.studentForm.trainingDays')}</label>
-            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-              {daysOfWeek.map((day) => (
-                <button key={day.value} type="button" onClick={() => toggleDay(day.value)} className={`px-2 py-2 sm:px-4 sm:py-2.5 rounded-lg font-semibold text-xs sm:text-sm transition-all ${formData.trainingDays.includes(day.value) ? 'bg-gradient-accent text-white shadow-medium' : 'bg-dark-50 text-dark-600 hover:bg-dark-100'}`}>
-                  <span className="sm:hidden">{day.short}</span>
-                  <span className="hidden sm:inline">{day.label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
+          <StudentFormFields
+            formData={formData}
+            setFormData={setFormData}
+            daysOfWeek={daysOfWeek}
+            toggleDay={toggleDay}
+            paymentHintKey="paymentDueDayHintShort"
+          />
           <div className="flex flex-col-reverse sm:flex-row gap-3 pt-2">
             <button type="button" onClick={onClose} className="flex-1 px-6 py-3 border-2 border-dark-200 text-dark-700 font-semibold rounded-xl hover:bg-dark-50 transition-colors">{t('common.cancel')}</button>
             <button type="submit" disabled={loading || !formData.name} className="flex-1 btn-primary disabled:opacity-50 disabled:cursor-not-allowed">{loading ? t('common.saving') : t('common.saveChanges')}</button>
@@ -1882,7 +1967,7 @@ function TreinosPage() {
 
   return (
     <div className="w-full">
-      <div className="mb-4 md:mb-6">
+      <div className="pt-2.5 mb-4 md:mb-6">
         <h2 className="text-2xl md:text-4xl font-display font-bold text-dark-900 mb-1 md:mb-2">
           {t('personal.workouts.title')}
         </h2>
@@ -2399,7 +2484,7 @@ function PerfilPage() {
 
   return (
     <div className="w-full">
-      <div className="mb-4 md:mb-6">
+      <div className="pt-2.5 mb-4 md:mb-6">
         <h2 className="text-2xl md:text-4xl font-display font-bold text-dark-900 mb-1 md:mb-2">
           {t('personal.profileTitle')}
         </h2>

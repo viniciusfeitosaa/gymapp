@@ -4,6 +4,7 @@ import { prisma } from '../config/database';
 import { AuthRequest } from '../middlewares/auth.middleware';
 import { assertStudentCanAccessTraining, TrainingBlockedError } from '../utils/studentAccess';
 import { saveExerciseImage } from '../utils/exerciseImage';
+import { notifyWorkoutCompletedAsync } from '../services/notification.service';
 
 const uploadExerciseImageSchema = z.object({
   image: z.string().min(1, 'Imagem é obrigatória'),
@@ -524,7 +525,7 @@ export class WorkoutController {
           workout: { select: { id: true, name: true, dayOfWeek: true } },
         },
         orderBy: { date: 'desc' },
-        take: 100,
+        take: 500,
       });
 
       res.json(logs);
@@ -620,6 +621,11 @@ export class WorkoutController {
 
       const workout = await prisma.workout.findFirst({
         where: { id: workoutId, studentId },
+        include: {
+          student: {
+            select: { name: true, personalTrainerId: true },
+          },
+        },
       });
       if (!workout) {
         return res.status(404).json({ error: 'Treino não encontrado' });
@@ -633,6 +639,14 @@ export class WorkoutController {
           duration: duration || null,
           notes: notes || null,
         },
+      });
+
+      notifyWorkoutCompletedAsync({
+        personalId: workout.student.personalTrainerId,
+        studentName: workout.student.name,
+        workoutName: workout.name,
+        workoutLogId: log.id,
+        studentId,
       });
 
       res.status(201).json(log);

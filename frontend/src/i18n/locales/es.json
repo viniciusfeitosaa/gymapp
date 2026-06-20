@@ -339,6 +339,9 @@
   },
   "student": {
     "welcome": "¡Bienvenido, {{name}}! 👋",
+    "greetingMorning": "Buenos días, {{name}}! 👋",
+    "greetingAfternoon": "Buenas tardes, {{name}}! 👋",
+    "greetingEvening": "Buenas noches, {{name}}! 👋",
     "defaultName": "Alumno",
     "workoutToday": "¡Tienes entrenamiento hoy!",
     "restDay": "Día de descanso",

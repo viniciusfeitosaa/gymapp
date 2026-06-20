@@ -64,6 +64,17 @@ model Student {
   birthDate       DateTime?
   weight          Float?
   height          Float?
+  bodyFatPercent    Float?
+  muscleMassPercent Float?
+  chestCm           Float?
+  waistCm         Float?
+  hipCm           Float?
+  rightArmCm      Float?
+  leftArmCm       Float?
+  rightThighCm    Float?
+  leftThighCm     Float?
+  rightCalfCm     Float?
+  leftCalfCm      Float?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
@@ -210,4 +221,34 @@ model Message {
   personalTrainer   PersonalTrainer @relation(fields: [personalTrainerId], references: [id], onDelete: Cascade)
 
   @@map("messages")
+}
+
+model PushDevice {
+  id         String   @id @default(uuid())
+  token      String   @unique
+  platform   String
+  userId     String
+  userType   String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  lastSeenAt DateTime @default(now())
+
+  @@index([userId, userType])
+  @@map("push_devices")
+}
+
+model Notification {
+  id            String   @id @default(uuid())
+  recipientId   String
+  recipientType String
+  type          String
+  title         String
+  body          String
+  data          Json?
+  read          Boolean  @default(false)
+  pushSent      Boolean  @default(false)
+  createdAt     DateTime @default(now())
+
+  @@index([recipientId, recipientType, read, createdAt])
+  @@map("notifications")
 }

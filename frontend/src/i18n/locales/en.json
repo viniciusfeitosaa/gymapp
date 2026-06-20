@@ -70,6 +70,12 @@
   "personal": {
     "panelTitle": "Personal Trainer Dashboard",
     "logout": "Log out",
+    "notifications": {
+      "title": "Notifications",
+      "empty": "No notifications yet.",
+      "loading": "Loading...",
+      "markAllRead": "Mark all as read"
+    },
     "hello": "Hello, {{name}}!",
     "welcomePanel": "Welcome to your control panel",
     "weekSummary": "Week summary",
@@ -121,8 +127,22 @@
       "phone": "Phone",
       "phonePlaceholder": "(555) 123-4567",
       "birthDate": "Date of Birth",
+      "personalData": "Personal information",
+      "anthropometricData": "Anthropometric measurements",
+      "anthropometricHint": "All fields are optional. Circumferences in cm — fill in only what you have from the assessment.",
       "weight": "Weight (kg)",
       "height": "Height (cm)",
+      "bodyFatPercent": "Body fat %",
+      "muscleMassPercent": "Muscle mass %",
+      "chestCm": "Chest (cm)",
+      "waistCm": "Waist (cm)",
+      "hipCm": "Hips (cm)",
+      "rightArmCm": "Right arm (cm)",
+      "leftArmCm": "Left arm (cm)",
+      "rightThighCm": "Right thigh (cm)",
+      "leftThighCm": "Left thigh (cm)",
+      "rightCalfCm": "Right calf (cm)",
+      "leftCalfCm": "Left calf (cm)",
       "paymentDueDay": "Payment due day (optional)",
       "paymentDueDayPlaceholder": "E.g. 10",
       "paymentDueDayHint": "Day of the month the student usually pays. Helps remind you when to block access.",
@@ -358,6 +378,9 @@
   },
   "student": {
     "welcome": "Welcome, {{name}}! 👋",
+    "greetingMorning": "Good morning, {{name}}! 👋",
+    "greetingAfternoon": "Good afternoon, {{name}}! 👋",
+    "greetingEvening": "Good evening, {{name}}! 👋",
     "defaultName": "Student",
     "workoutToday": "You have a workout today!",
     "restDay": "Rest day",
@@ -366,6 +389,67 @@
     "today": "Today",
     "todayWorkoutDone": "Today's workout completed!",
     "streakDays": "day streak",
+    "viewEvolution": "View progress",
+    "evolutionLinkLabel": "Progress",
+    "evolutionEyebrow": "Progress",
+    "evolutionTitle": "Your progress",
+    "evolutionSubtitle": "Training days per month and a comparison of recent months.",
+    "evolutionWorkoutDays_one": "{{count}} training day",
+    "evolutionWorkoutDays_other": "{{count}} training days",
+    "evolutionNoWorkouts": "No workouts logged this month.",
+    "evolutionComparison": "Monthly comparison",
+    "evolutionComparisonHint": "Last 6 months — days you trained.",
+    "evolutionMotivationLevel": "Level {{level}}",
+    "evolutionMotivation": {
+      "empty": {
+        "badge": "Starter",
+        "title": "Your story starts now",
+        "message": "Log your first workout and watch this chart come to life month by month."
+      },
+      "firstSteps": {
+        "badge": "Starter",
+        "title": "First steps",
+        "message": "You have started — {{count}} day(s) this month. Every workout helps you level up."
+      },
+      "comeback": {
+        "badge": "Comeback",
+        "title": "Time to bounce back",
+        "message": "A lighter month does not erase your progress. Your next workout starts the climb again."
+      },
+      "improving": {
+        "badge": "Growing",
+        "title": "Leveling up",
+        "message": "This month already beat the last one with {{count}} training days. Keep the pace."
+      },
+      "steady": {
+        "badge": "Consistent",
+        "title": "Steady rhythm",
+        "message": "{{total}} days in the last 6 months. Consistency beats intensity — stay on track."
+      },
+      "strong": {
+        "badge": "Advanced",
+        "title": "On a roll",
+        "message": "Your dedication shows: {{count}} days this month and a {{streak}}-day streak."
+      },
+      "elite": {
+        "badge": "Elite",
+        "title": "Top tier",
+        "message": "Rare discipline — {{total}} days in 6 months. You set the bar for yourself."
+      }
+    },
+    "evolutionDayWithWorkout": "Day {{day}} — workout completed",
+    "backToHome": "Back to home",
+    "previousMonth": "Previous month",
+    "nextMonth": "Next month",
+    "evolutionWeekday": {
+      "mon": "M",
+      "tue": "T",
+      "wed": "W",
+      "thu": "T",
+      "fri": "F",
+      "sat": "S",
+      "sun": "S"
+    },
     "personalWhatsapp": "Trainer WhatsApp",
     "prepare": "Get ready...",
     "exit": "Exit",
@@ -374,9 +458,11 @@
     "reps": "Reps",
     "repetitions": "Repetitions",
     "rest": "Rest",
-    "startRestTimer": "Tap to start",
-    "stopRestTimer": "Stop rest timer",
-    "restTimerDone": "Done!",
+    "startRestTimer": "Start rest",
+    "resumeRestTimer": "Resume rest",
+    "stopRestTimer": "Pause rest",
+    "restTimerDone": "Rest finished",
+    "restartRestTimer": "Restart rest",
     "weight": "Weight",
     "execution": "Execution",
     "visualReference": "Visual reference",

@@ -51,5 +51,9 @@
 	<string>O Gym Code acessa suas fotos para você escolher a logo do seu perfil.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>O Gym Code pode salvar imagens na sua biblioteca quando você exportar conteúdo.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 </dict>
 </plist>

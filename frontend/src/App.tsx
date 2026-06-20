@@ -14,6 +14,7 @@ import StudentDashboard from './pages/StudentDashboard';
 import ProtectedRoute from './components/ProtectedRoute';
 import { HomeRoute } from './components/HomeRoute';
 import { AuthNavigationHandler } from './components/AuthNavigationHandler';
+import { NotificationRouter } from './components/NotificationRouter';
 
 function App() {
   useEffect(() => {
@@ -26,6 +27,7 @@ function App() {
     <AuthProvider>
       <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <AuthNavigationHandler />
+        <NotificationRouter />
         <Routes>
           <Route path="/" element={<HomeRoute />} />
           <Route path="/login" element={<LoginPage />} />

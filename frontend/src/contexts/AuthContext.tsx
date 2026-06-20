@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useEffect, ReactNode, useCallback 
 import { api, isApiError } from '../services/api';
 import { User, UserType } from '../types';
 import { clearAuthStorage, parseStoredJson } from '../lib/storageJson';
+import { initPushNotifications, unregisterPushDevice } from '../lib/pushNotifications';
 
 interface AuthContextData {
   user: User | null;
@@ -49,6 +50,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     setLoading(false);
   }, []);
+
+  useEffect(() => {
+    if (loading || !user || !userType) return;
+    void initPushNotifications();
+  }, [loading, user, userType]);
 
   const login = async (email: string, password: string, type: UserType) => {
     try {
@@ -101,6 +107,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = useCallback(() => {
+    void unregisterPushDevice();
     clearAuthStorage();
     setUser(null);
     setUserType(null);

@@ -211,7 +211,7 @@ html.capacitor-native .student-bottom-nav-btn--active .student-bottom-nav-btn__i
   }
 
   .native-app-layout:not(.student-app-layout) .native-app-header + .native-app-main {
-    margin-top: 3.5rem;
+    margin-top: 4rem;
   }
 
   .native-app-layout:not(.student-app-layout) .native-app-main.personal-subpage-main {
