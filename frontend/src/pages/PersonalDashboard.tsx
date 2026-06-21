@@ -1,10 +1,10 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef, type ReactNode, type DragEvent } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../contexts/AuthContext';
 import { api } from '../services/api';
-import { LogOut, Users, Dumbbell, Plus, X, Copy, Check, Trash2, AlertTriangle, Home, User as UserIcon, Edit2, Pen, CheckCircle, TrendingUp, TrendingDown, MessageCircle, Crown, Share2, Lock, Unlock, Calendar, Loader2, Palette, Search, ChevronDown, ChevronUp, Activity } from 'lucide-react';
-import { formatPaymentDueDay, isPaymentLikelyOverdue } from '../lib/paymentDueDay';
+import { LogOut, Users, Dumbbell, Plus, X, Copy, Check, Trash2, AlertTriangle, Home, User as UserIcon, Edit2, Pen, MessageCircle, Crown, Share2, Lock, Unlock, Calendar, CalendarDays, Loader2, Palette, Search, ChevronDown, ChevronUp, GripVertical, Mail, Phone, MapPin, CreditCard, Activity, Zap, TrendingUp, ArrowUpRight, FileText } from 'lucide-react';
+import { formatPaymentDueDay } from '../lib/paymentDueDay';
 import { CustomSelect } from '../components/CustomSelect';
 import { GymCodeIcon } from '../components/GymCodeIcon';
 import { ModalPortal } from '../components/ModalPortal';
@@ -16,14 +16,32 @@ import { PersonalLogoUpload } from '../components/PersonalLogoUpload';
 import { ExerciseImageUpload } from '../components/ExerciseImageUpload';
 import { resolveAssetUrl } from '../lib/resolveAssetUrl';
 import { appLocaleToDateLocale } from '../i18n/dateLocale';
-import { useWeekdayOptions, useWeekdayShortMap } from '../i18n/useWeekdayOptions';
+import { useWeekdayOptions, useWeekdayShortMap, getTodayWeekday } from '../i18n/useWeekdayOptions';
 import { PersonalNotificationCenter } from '../components/PersonalNotificationCenter';
+import { PersonalStudentStatsPage } from '../components/PersonalStudentStatsPage';
+import { BrDateInput } from '../components/BrDateInput';
 import { applyNativeSafeAreas } from '../lib/applyNativeSafeAreas';
+import {
+  formatProgramDate,
+  getWorkoutProgramStatus,
+  toDateInputValue,
+} from '../lib/workoutProgram';
+import { isoToBrDate } from '../lib/brDateInput';
+import {
+  DEFAULT_WORKOUT_SECTION_ORDER,
+  exerciseCategoryOf,
+  getSectionTitleKey,
+  normalizeSectionOrder,
+  reorderSectionOrder,
+  sortExercisesBySectionOrder,
+  type ExerciseCategory,
+} from '../lib/workoutSections';
 
 interface Student {
   id: string;
   name: string;
   accessCode: string;
+  createdAt?: string;
   phone?: string;
   email?: string;
   weight?: number;
@@ -42,6 +60,12 @@ interface Student {
   trainingDays: string[];
   paymentDueDay?: number | null;
   isTrainingBlocked?: boolean;
+  workoutProgramStartDate?: string | null;
+  workoutProgramEndDate?: string | null;
+  workoutProgramAdjustmentPending?: boolean;
+  medicalReportUrl?: string | null;
+  medicalConditionNote?: string | null;
+  medicalReportUpdatedAt?: string | null;
 }
 
 interface Exercise {
@@ -55,6 +79,99 @@ interface Exercise {
   videoUrl?: string;
   imageUrl?: string;
   order: number;
+  category?: ExerciseCategory;
+}
+
+function createDefaultExercise(category: ExerciseCategory, order: number): Exercise {
+  if (category === 'STRETCHING') {
+    return {
+      name: '',
+      sets: 1,
+      reps: '30s',
+      rest: '',
+      weight: '',
+      notes: '',
+      videoUrl: '',
+      imageUrl: '',
+      order,
+      category: 'STRETCHING',
+    };
+  }
+  if (category === 'AEROBIC') {
+    return {
+      name: '',
+      sets: 1,
+      reps: '20 min',
+      rest: '',
+      weight: '',
+      notes: '',
+      videoUrl: '',
+      imageUrl: '',
+      order,
+      category: 'AEROBIC',
+    };
+  }
+  return {
+    name: '',
+    sets: 3,
+    reps: '12',
+    rest: '60s',
+    weight: '',
+    notes: '',
+    videoUrl: '',
+    imageUrl: '',
+    order,
+    category: 'STRENGTH',
+  };
+}
+
+function exercisesForCategory(exercises: Exercise[], category: ExerciseCategory) {
+  return exercises
+    .map((exercise, index) => ({ exercise, index }))
+    .filter(({ exercise }) => exerciseCategoryOf(exercise) === category);
+}
+
+function countExercisesForCategory(exercises: Exercise[], category: ExerciseCategory) {
+  return exercises.filter((exercise) => exerciseCategoryOf(exercise) === category).length;
+}
+
+function reorderExercisesInCategory(
+  exercises: Exercise[],
+  category: ExerciseCategory,
+  fromPos: number,
+  toPos: number
+): Exercise[] {
+  if (fromPos === toPos) return exercises;
+
+  const categorySlots = exercises
+    .map((exercise, index) => ({ exercise, index }))
+    .filter(({ exercise }) => exerciseCategoryOf(exercise) === category);
+
+  if (fromPos < 0 || toPos < 0 || fromPos >= categorySlots.length || toPos >= categorySlots.length) {
+    return exercises;
+  }
+
+  const reordered = [...categorySlots];
+  const [moved] = reordered.splice(fromPos, 1);
+  reordered.splice(toPos, 0, moved);
+
+  const result = [...exercises];
+  categorySlots.forEach(({ index }, slotIndex) => {
+    result[index] = reordered[slotIndex].exercise;
+  });
+
+  return result;
+}
+
+function buildExercisesForSave(exercises: Exercise[], sectionOrder: ExerciseCategory[]) {
+  let order = 0;
+  const result: Exercise[] = [];
+  for (const category of normalizeSectionOrder(sectionOrder)) {
+    for (const { exercise } of exercisesForCategory(exercises, category)) {
+      result.push({ ...exercise, category, order: order++ });
+    }
+  }
+  return result;
 }
 
 interface Workout {
@@ -68,6 +185,7 @@ interface Workout {
     name: string;
   };
   exercises: Exercise[];
+  sectionOrder?: ExerciseCategory[];
   createdAt: string;
 }
 
@@ -338,10 +456,10 @@ function ExerciseImageSuggestions({
   }, [exerciseName]);
 
   if (!exerciseName.trim()) return null;
+  if (!loading && !error && images.length === 0) return null;
 
   return (
     <div className="mt-2">
-      <p className="text-xs text-dark-500 mb-2">{t('personal.suggestions.imagesTitle')}</p>
       {loading && <p className="text-xs text-dark-400 mb-2">{t('common.loading')}</p>}
       {error && <p className="text-xs text-red-500 mb-2">{error}</p>}
       {!loading && images.length > 0 && (
@@ -376,12 +494,6 @@ function ExerciseImageSuggestions({
           })}
         </div>
       )}
-      {!loading && !error && images.length === 0 && (
-        <p className="text-[11px] text-dark-400">{t('personal.suggestions.imagesEmpty')}</p>
-      )}
-      <p className="text-[11px] text-dark-400 mt-2">
-        {t('personal.suggestions.imagesHint')}
-      </p>
     </div>
   );
 }
@@ -508,6 +620,7 @@ export default function PersonalDashboard() {
         }`}
       >
         {currentPath === 'home' && <DashboardHome />}
+        {currentPath === 'estatisticas-alunos' && <PersonalStudentStatsPage />}
         {currentPath === 'alunos' && <AlunosPage />}
         {currentPath === 'treinos' && <TreinosPage />}
         {currentPath === 'perfil' && <PerfilPage />}
@@ -554,84 +667,10 @@ function toDateKeyBR(date: Date | string): string {
 
 const DAYS_OF_WEEK = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
 
-function ResumoSemanaCard({ thisWeekCount, diff }: { thisWeekCount: number; diff: number }) {
-  const { t } = useTranslation();
-
-  return (
-    <div className="rounded-2xl border border-emerald-100 bg-gradient-to-br from-emerald-50 via-white to-teal-50/40 p-5 shadow-soft">
-      <div className="mb-4 flex items-start justify-between gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500 text-white shadow-medium">
-          <Activity className="h-5 w-5" />
-        </div>
-        {diff !== 0 && (
-          <span
-            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${
-              diff > 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'
-            }`}
-          >
-            {diff > 0 ? <TrendingUp className="h-3.5 w-3.5" /> : <TrendingDown className="h-3.5 w-3.5" />}
-            {diff > 0 ? t('common.trendUp') : t('common.trendDown')}
-          </span>
-        )}
-      </div>
-      <h3 className="text-base font-display font-bold text-dark-900">{t('personal.weekSummary')}</h3>
-      <p className="mt-0.5 text-xs text-dark-500">{t('personal.weekSummaryDesc')}</p>
-      <p className="mt-4 text-4xl font-display font-bold leading-none text-dark-900">{thisWeekCount}</p>
-      <p className="mt-2 text-sm text-dark-600">
-        {t('personal.vsLastWeek', { diff: diff >= 0 ? `+${diff}` : `${diff}` })}
-      </p>
-    </div>
-  );
-}
-
-function DashboardStatCard({
-  icon: Icon,
-  value,
-  label,
-  tone,
-  featured = false,
-}: {
-  icon: typeof Users;
-  value: number;
-  label: string;
-  tone: 'blue' | 'orange';
-  featured?: boolean;
-}) {
-  const toneClasses =
-    tone === 'blue'
-      ? { wrap: 'border-blue-100 bg-gradient-to-br from-blue-50 to-white', icon: 'bg-blue-500 text-white' }
-      : { wrap: 'border-accent-100 bg-gradient-to-br from-accent-50 to-white', icon: 'bg-accent-500 text-white' };
-
-  return (
-    <div className={`rounded-2xl border shadow-soft ${toneClasses.wrap} ${featured ? 'p-5 md:p-6' : 'p-4'}`}>
-      <div className="flex items-center gap-3">
-        <div
-          className={`flex shrink-0 items-center justify-center ${toneClasses.icon} ${
-            featured ? 'h-10 w-10 rounded-xl shadow-medium' : 'h-11 w-11 rounded-xl shadow-soft'
-          }`}
-        >
-          <Icon className="h-5 w-5" />
-        </div>
-        <div className="min-w-0">
-          <p
-            className={`font-display font-bold leading-none text-dark-900 ${
-              featured ? 'text-3xl md:text-4xl' : 'text-2xl'
-            }`}
-          >
-            {value}
-          </p>
-          <p className={`font-medium text-dark-500 ${featured ? 'mt-1.5 text-sm md:text-base' : 'mt-1 text-xs'}`}>
-            {label}
-          </p>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function DashboardHome() {
   const { t, i18n } = useTranslation();
   const { user } = useAuth();
+  const navigate = useNavigate();
   const isPro = (user?.maxStudentsAllowed ?? 2) > 2;
   const [students, setStudents] = useState<Student[]>([]);
   const [workouts, setWorkouts] = useState<Workout[]>([]);
@@ -665,6 +704,80 @@ function DashboardHome() {
   // Calcular estatísticas
   const totalAlunos = students.length;
 
+  const greetingKey = useMemo(() => {
+    const hour = new Date().getHours();
+    if (hour >= 5 && hour < 12) return 'greetingMorning';
+    if (hour >= 12 && hour < 18) return 'greetingAfternoon';
+    return 'greetingEvening';
+  }, []);
+
+  const dashboardData = useMemo(() => {
+    const now = new Date();
+    const todayKey = toDateKeyBR(now);
+    const thisWeekKeys: string[] = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
+      thisWeekKeys.push(toDateKeyBR(d));
+    }
+    const keyToLog = (log: RecentLogItem) =>
+      typeof log.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(log.date.trim())
+        ? log.date.trim()
+        : toDateKeyBR(log.date);
+    const todayDayOfWeek = DAYS_OF_WEEK[new Date(`${todayKey}T12:00:00`).getDay()];
+    const workoutsToday = workouts.filter((w) => w.dayOfWeek === todayDayOfWeek);
+    const studentIdsToday = [...new Set(workoutsToday.map((w) => w.studentId))];
+    const workoutIdsToday = new Set(workoutsToday.map((w) => w.id));
+    const completedTodayByStudent = new Set<string>();
+    recentLogs.forEach((log) => {
+      if (keyToLog(log) === todayKey && workoutIdsToday.has(log.workout.id)) {
+        completedTodayByStudent.add(log.student.id);
+      }
+    });
+    const whoTrainsToday = studentIdsToday.map((id) => {
+      const student = students.find((s) => s.id === id);
+      return {
+        id,
+        name: student?.name ?? t('common.student'),
+        phone: student?.phone,
+        completed: completedTodayByStudent.has(id),
+      };
+    });
+    const thisWeekByStudent: Record<string, number> = {};
+    let weekSessions = 0;
+    recentLogs.forEach((log) => {
+      if (!thisWeekKeys.includes(keyToLog(log))) return;
+      const id = log.student.id;
+      thisWeekByStudent[id] = (thisWeekByStudent[id] ?? 0) + 1;
+      weekSessions += 1;
+    });
+    const top3 = Object.entries(thisWeekByStudent)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3)
+      .map(([id, count]) => ({
+        id,
+        count,
+        name:
+          students.find((s) => s.id === id)?.name ??
+          recentLogs.find((l) => l.student.id === id)?.student?.name ??
+          t('common.student'),
+      }));
+    const maxTopCount = top3[0]?.count ?? 1;
+    const last24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const logsLast24h = recentLogs.filter((log) => new Date(log.date) >= last24h);
+    const todayCompleted = whoTrainsToday.filter((s) => s.completed).length;
+    const todayTotal = whoTrainsToday.length;
+
+    return {
+      whoTrainsToday,
+      top3,
+      maxTopCount,
+      logsLast24h,
+      weekSessions,
+      todayCompleted,
+      todayTotal,
+    };
+  }, [students, workouts, recentLogs, t]);
+
   if (loading) {
     return (
       <div className="w-full flex items-center justify-center py-20">
@@ -674,208 +787,202 @@ function DashboardHome() {
   }
   
   return (
-    <div className="w-full">
-      <div className="pt-2.5 mb-5 md:mb-6">
-        <div className="flex items-center gap-2">
-          <h2 className="text-xl md:text-2xl font-display font-bold text-dark-900">
-            {t('personal.hello', { name: user?.name?.split(' ')[0] || '' })}
-          </h2>
-          {isPro && (
-            <span className="text-amber-500" aria-hidden>
-              <Crown className="h-5 w-5 md:h-6 md:w-6" />
-            </span>
-          )}
-        </div>
-        <p className="mt-1 text-sm text-dark-500 md:text-base">{t('personal.welcomePanel')}</p>
-      </div>
-
-      <div className="mb-5">
-        <DashboardStatCard
-          icon={Users}
-          value={totalAlunos}
-          label={t('personal.activeStudents')}
-          tone="blue"
-          featured
-        />
-      </div>
-
-      {/* Resumo da semana, Quem treina hoje, Top 3 */}
-      {(() => {
-        const now = new Date();
-        const todayKey = toDateKeyBR(now);
-        const thisWeekKeys: string[] = [];
-        const lastWeekKeys: string[] = [];
-        for (let i = 6; i >= 0; i--) {
-          const d = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
-          thisWeekKeys.push(toDateKeyBR(d));
-        }
-        for (let i = 13; i >= 7; i--) {
-          const d = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
-          lastWeekKeys.push(toDateKeyBR(d));
-        }
-        const keyToLog = (log: RecentLogItem) =>
-          typeof log.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(log.date.trim()) ? log.date.trim() : toDateKeyBR(log.date);
-        const thisWeekCount = recentLogs.filter((l) => thisWeekKeys.includes(keyToLog(l))).length;
-        const lastWeekCount = recentLogs.filter((l) => lastWeekKeys.includes(keyToLog(l))).length;
-        const diff = thisWeekCount - lastWeekCount;
-        const todayDayOfWeek = DAYS_OF_WEEK[new Date(todayKey + 'T12:00:00').getDay()];
-        const workoutsToday = workouts.filter((w) => w.dayOfWeek === todayDayOfWeek);
-        const studentIdsToday = [...new Set(workoutsToday.map((w) => w.studentId))];
-        const workoutIdsToday = new Set(workoutsToday.map((w) => w.id));
-        const completedTodayByStudent = new Set<string>();
-        recentLogs.forEach((log) => {
-          if (keyToLog(log) === todayKey && workoutIdsToday.has(log.workout.id)) completedTodayByStudent.add(log.student.id);
-        });
-        const whoTrainsToday = studentIdsToday.map((id) => {
-          const student = students.find((s) => s.id === id);
-          return { id, name: student?.name ?? t('common.student'), phone: student?.phone, completed: completedTodayByStudent.has(id) };
-        });
-        const thisWeekByStudent: { [id: string]: number } = {};
-        recentLogs.forEach((log) => {
-          if (!thisWeekKeys.includes(keyToLog(log))) return;
-          const id = log.student.id;
-          thisWeekByStudent[id] = (thisWeekByStudent[id] ?? 0) + 1;
-        });
-        const top3 = Object.entries(thisWeekByStudent)
-          .sort((a, b) => b[1] - a[1])
-          .slice(0, 3)
-          .map(([id, count]) => ({ id, count, name: students.find((s) => s.id === id)?.name ?? recentLogs.find((l) => l.student.id === id)?.student?.name ?? t('common.student') }));
-        return (
-          <div className="mb-5 grid grid-cols-1 gap-4 lg:grid-cols-3 lg:gap-5">
-            <ResumoSemanaCard thisWeekCount={thisWeekCount} diff={diff} />
-
-            <div className="rounded-2xl border border-sky-100 bg-gradient-to-br from-sky-50 via-white to-blue-50/40 p-5 shadow-soft">
-              <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-sky-500 text-white shadow-medium">
-                <Calendar className="h-5 w-5" />
-              </div>
-              <h3 className="text-base font-display font-bold text-dark-900">{t('personal.whoTrainsToday')}</h3>
-              <p className="mt-0.5 text-xs text-dark-500">{t('personal.whoTrainsTodayDesc')}</p>
-              {whoTrainsToday.length === 0 ? (
-                <p className="mt-4 rounded-xl border border-dashed border-sky-200 bg-white/70 px-3 py-4 text-center text-sm text-dark-500">
-                  {t('personal.noWorkoutToday')}
-                </p>
-              ) : (
-                <ul className="mt-4 space-y-2">
-                  {whoTrainsToday.map(({ id, name, phone, completed }) => (
-                    <li
-                      key={id}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-sky-100 bg-white/80 px-3 py-2.5"
-                    >
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span
-                          className={`h-2 w-2 shrink-0 rounded-full ${completed ? 'bg-emerald-500' : 'bg-amber-500'}`}
-                        />
-                        <span className="truncate text-sm font-semibold text-dark-900">{name}</span>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        <span
-                          className={`text-[11px] font-semibold ${completed ? 'text-emerald-600' : 'text-amber-600'}`}
-                        >
-                          {completed ? t('common.completed') : t('common.pending')}
-                        </span>
-                        {!completed && phone && (
-                          <a
-                            href={`https://wa.me/55${phone.replace(/\D/g, '')}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="rounded-lg bg-emerald-100 p-2 text-emerald-700 transition-colors hover:bg-emerald-200"
-                            title={t('personal.whatsappReminder')}
-                          >
-                            <MessageCircle className="h-4 w-4" />
-                          </a>
-                        )}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
+    <div className="personal-home w-full">
+      <section className="personal-home-hero">
+        <div className="personal-home-hero__mesh" aria-hidden />
+        <div className="personal-home-hero__grid" aria-hidden />
+        <div className="personal-home-hero__content">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="personal-home-hero__eyebrow">{t('personal.dashboardCommand')}</p>
+              <h2 className="personal-home-hero__title">
+                {t(`student.${greetingKey}`, { name: user?.name?.split(' ')[0] || '' })}
+              </h2>
             </div>
-
-            <div className="rounded-2xl border border-amber-100 bg-gradient-to-br from-amber-50 via-white to-orange-50/40 p-5 shadow-soft">
-              <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500 text-white shadow-medium">
-                <Crown className="h-5 w-5" />
-              </div>
-              <h3 className="text-base font-display font-bold text-dark-900">{t('personal.topStudents')}</h3>
-              <p className="mt-0.5 text-xs text-dark-500">{t('personal.topStudentsDesc')}</p>
-              {top3.length === 0 ? (
-                <p className="mt-4 rounded-xl border border-dashed border-amber-200 bg-white/70 px-3 py-4 text-center text-sm text-dark-500">
-                  {t('personal.noCompletionsWeek')}
-                </p>
-              ) : (
-                <ul className="mt-4 space-y-2">
-                  {top3.map(({ id, name, count }, i) => (
-                    <li
-                      key={id}
-                      className="flex items-center gap-3 rounded-xl border border-amber-100 bg-white/80 px-3 py-2.5"
-                    >
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent-500 text-sm font-bold text-white shadow-soft">
-                        {i + 1}
-                      </div>
-                      <span className="min-w-0 flex-1 truncate text-sm font-semibold text-dark-900">{name}</span>
-                      <span className="shrink-0 text-xs font-bold text-accent-700">
-                        {count} {t(count === 1 ? 'personal.workout_one' : 'personal.workout_other')}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
+            <div className="flex shrink-0 items-center gap-2">
+              {isPro && (
+                <span className="rounded-full bg-amber-400/20 p-2 text-amber-300" title={t('personal.profile.proPlanTitle')}>
+                  <Crown className="h-4 w-4" />
+                </span>
               )}
+              <button
+                type="button"
+                onClick={() => navigate('/personal/estatisticas-alunos')}
+                className="personal-home-cta"
+              >
+                {t('personal.studentStats.viewDetails')}
+                <ArrowUpRight className="h-3 w-3" />
+              </button>
             </div>
           </div>
-        );
-      })()}
 
-      <div className="rounded-2xl border border-dark-100 bg-white p-5 shadow-soft md:p-6">
-        <div className="mb-4 flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500 text-white shadow-medium">
-            <CheckCircle className="h-5 w-5" />
-          </div>
-          <div>
-            <h3 className="text-base font-display font-bold text-dark-900 md:text-lg">{t('personal.recentActivity')}</h3>
-            <p className="text-xs text-dark-500">{t('personal.noActivityHint')}</p>
+          <div className="personal-home-metrics">
+            <div className="personal-home-metric">
+              <div className="personal-home-metric__icon">
+                <Users className="h-3.5 w-3.5" />
+              </div>
+              <p className="personal-home-metric__value">{totalAlunos}</p>
+              <p className="personal-home-metric__label">{t('personal.activeStudents')}</p>
+            </div>
+            <div className="personal-home-metric">
+              <div className="personal-home-metric__icon">
+                <Calendar className="h-3.5 w-3.5" />
+              </div>
+              <p className="personal-home-metric__value">{dashboardData.todayTotal}</p>
+              <p className="personal-home-metric__label">{t('personal.scheduledToday')}</p>
+            </div>
+            <div className="personal-home-metric">
+              <div className="personal-home-metric__icon">
+                <Activity className="h-3.5 w-3.5" />
+              </div>
+              <p className="personal-home-metric__value">{dashboardData.weekSessions}</p>
+              <p className="personal-home-metric__label">{t('personal.weekSessions')}</p>
+            </div>
           </div>
         </div>
-        {(() => {
-          const last24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
-          const logsLast24h = recentLogs.filter((log) => new Date(log.date) >= last24h);
-          return logsLast24h.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-dark-200 bg-dark-50/60 py-10 text-center text-dark-400">
-              <Dumbbell className="mx-auto mb-3 h-10 w-10 opacity-40" />
-              <p className="text-sm font-medium text-dark-500">{t('personal.noActivity24h')}</p>
+      </section>
+
+      <div className="personal-home-bento">
+        <section className="personal-home-panel lg:col-span-7">
+          <div className="personal-home-panel__head">
+            <div>
+              <h3 className="personal-home-panel__title">{t('personal.whoTrainsToday')}</h3>
             </div>
-          ) : (
-            <div className="max-h-[52vh] overflow-y-auto pr-1">
+            {dashboardData.todayTotal > 0 && (
+              <span className="personal-home-panel__badge">
+                {t('personal.todayProgress', {
+                  done: dashboardData.todayCompleted,
+                  total: dashboardData.todayTotal,
+                })}
+              </span>
+            )}
+          </div>
+          <div className="personal-home-panel__body">
+            {dashboardData.whoTrainsToday.length === 0 ? (
+              <div className="personal-home-empty">{t('personal.noWorkoutToday')}</div>
+            ) : (
               <ul className="space-y-2">
-                {logsLast24h.map((log) => (
-                  <li
-                    key={log.id}
-                    className="flex items-center gap-3 rounded-xl border border-emerald-100 bg-emerald-50/70 p-3"
-                  >
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white shadow-soft">
-                      <CheckCircle className="h-5 w-5" />
-                    </div>
+                {dashboardData.whoTrainsToday.map(({ id, name, phone, completed }) => (
+                  <li key={id} className="personal-home-row">
+                    <div className="personal-home-row__avatar">{name.charAt(0).toUpperCase()}</div>
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-dark-900">
-                        {t('personal.completedWorkout', {
-                          name: log.student?.name,
-                          workout: log.workout?.name,
-                        })}
-                      </p>
-                      <p className="text-xs text-dark-500">
-                        {new Date(log.date).toLocaleDateString(appLocaleToDateLocale(i18n.language), {
-                          day: '2-digit',
-                          month: 'short',
-                          year: 'numeric',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
-                      </p>
+                      <p className="truncate text-sm font-semibold text-slate-900">{name}</p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span
+                        className={`personal-home-row__status ${
+                          completed ? 'personal-home-row__status--done' : 'personal-home-row__status--pending'
+                        }`}
+                      >
+                        {completed ? t('common.completed') : t('common.pending')}
+                      </span>
+                      {!completed && phone && (
+                        <a
+                          href={`https://wa.me/55${phone.replace(/\D/g, '')}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="rounded-lg bg-emerald-500 p-2 text-white transition-colors hover:bg-emerald-600"
+                          title={t('personal.whatsappReminder')}
+                        >
+                          <MessageCircle className="h-4 w-4" />
+                        </a>
+                      )}
                     </div>
                   </li>
                 ))}
               </ul>
+            )}
+          </div>
+        </section>
+
+        <section className="personal-home-panel lg:col-span-5">
+          <div className="personal-home-panel__head">
+            <div>
+              <h3 className="personal-home-panel__title">{t('personal.topStudents')}</h3>
             </div>
-          );
-        })()}
+            <span className="personal-home-panel__top-badge">
+              <TrendingUp className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              {t('personal.topThreeBadge')}
+            </span>
+          </div>
+          <div className="personal-home-panel__body">
+            {dashboardData.top3.length === 0 ? (
+              <div className="personal-home-empty">{t('personal.noCompletionsWeek')}</div>
+            ) : (
+              <ul className="space-y-3">
+                {dashboardData.top3.map(({ id, name, count }, i) => (
+                  <li key={id}>
+                    <div className="flex items-center gap-3">
+                      <span className="personal-home-rank">{i + 1}</span>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold text-slate-900">{name}</p>
+                        <p className="text-[11px] font-medium text-orange-600">
+                          {count} {t(count === 1 ? 'personal.workout_one' : 'personal.workout_other')}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="personal-home-rank-bar ml-10">
+                      <div
+                        className="personal-home-rank-bar__fill"
+                        style={{ width: `${Math.round((count / dashboardData.maxTopCount) * 100)}%` }}
+                      />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </section>
+
+        <section className="personal-home-panel lg:col-span-12">
+          <div className="personal-home-panel__head">
+            <div>
+              <h3 className="personal-home-panel__title">{t('personal.recentActivity')}</h3>
+            </div>
+            <div className="flex items-center gap-1.5 rounded-full bg-orange-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-orange-700">
+              <Zap className="h-3 w-3" />
+              24h
+            </div>
+          </div>
+          <div className="personal-home-panel__body">
+            {dashboardData.logsLast24h.length === 0 ? (
+              <div className="personal-home-empty">
+                <Dumbbell className="mx-auto mb-3 h-8 w-8 text-slate-300" />
+                {t('personal.noActivity24h')}
+              </div>
+            ) : (
+              <div className="max-h-[42vh] overflow-y-auto pr-1">
+                <ul className="space-y-1">
+                  {dashboardData.logsLast24h.map((log) => (
+                    <li key={log.id} className="personal-home-feed-item">
+                      <div className="personal-home-feed-item__rail" aria-hidden>
+                        <span className="personal-home-feed-item__line" />
+                        <span className="personal-home-feed-item__dot" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold text-slate-900">
+                          {t('personal.completedWorkout', {
+                            name: log.student?.name,
+                            workout: log.workout?.name,
+                          })}
+                        </p>
+                        <p className="mt-0.5 text-[11px] tabular-nums text-slate-500">
+                          {new Date(log.date).toLocaleDateString(appLocaleToDateLocale(i18n.language), {
+                            day: '2-digit',
+                            month: 'short',
+                            year: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        </section>
       </div>
     </div>
   );
@@ -1065,20 +1172,27 @@ function AlunosPage() {
 function StudentTrainingDaysBadges({
   trainingDays,
   className = 'mt-3',
+  tone = 'accent',
 }: {
   trainingDays: string[];
   className?: string;
+  tone?: 'blue' | 'accent';
 }) {
   const dayShortMap = useWeekdayShortMap();
 
   if (!trainingDays.length) return null;
 
+  const badgeClass =
+    tone === 'accent'
+      ? 'bg-accent-50 text-accent-700'
+      : 'bg-blue-50 text-blue-700';
+
   return (
-    <div className={`flex flex-wrap gap-1 ${className}`}>
+    <div className={`flex flex-wrap gap-1.5 ${className}`}>
       {trainingDays.map((day) => (
         <span
           key={day}
-          className="px-1.5 py-0.5 bg-blue-50 text-blue-700 text-[10px] font-semibold rounded leading-tight"
+          className={`px-2 py-1 text-[10px] font-semibold rounded-md leading-tight ${badgeClass}`}
         >
           {dayShortMap[day as keyof typeof dayShortMap] || day}
         </span>
@@ -1103,7 +1217,6 @@ function StudentCard({
   const { t } = useTranslation();
   const [codeCopied, setCodeCopied] = useState(false);
   const paymentLabel = formatPaymentDueDay(student.paymentDueDay);
-  const paymentOverdue = isPaymentLikelyOverdue(student.paymentDueDay) && !student.isTrainingBlocked;
 
   const copyCode = () => {
     navigator.clipboard.writeText(student.accessCode);
@@ -1177,7 +1290,15 @@ function StudentCard({
       </div>
 
       {/* Dados do aluno */}
-      <h4 className="text-base font-bold text-dark-900 mb-2 truncate" title={student.name}>{student.name}</h4>
+      <h4 className="text-base font-bold text-dark-900 mb-2 truncate" title={student.name}>
+        {student.name}
+        {student.workoutProgramAdjustmentPending && (
+          <span className="ml-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-semibold align-middle">
+            <AlertTriangle className="w-3 h-3" />
+            {t('personal.studentCard.programAdjustmentPending')}
+          </span>
+        )}
+      </h4>
       {student.email && (
         <p className="text-sm text-dark-500 mb-1">{student.email}</p>
       )}
@@ -1193,11 +1314,6 @@ function StudentCard({
           <div className="flex items-center gap-1.5 text-xs text-dark-600">
             <Calendar className="w-3.5 h-3.5 shrink-0" />
             <span>{t('personal.studentCard.payment', { label: paymentLabel })}</span>
-            {paymentOverdue && (
-              <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold">
-                {t('personal.studentCard.paymentPending')}
-              </span>
-            )}
           </div>
         )}
         {student.isTrainingBlocked && (
@@ -1376,11 +1492,11 @@ function StudentFormFields({
             <label className="block text-sm font-semibold text-dark-700 mb-2">
               {t('personal.studentForm.birthDate')}
             </label>
-            <input
-              type="date"
+            <BrDateInput
               value={formData.birthDate}
-              onChange={(e) => setFormData({ ...formData, birthDate: e.target.value })}
-              className="input-modern"
+              onChange={(birthDate) => setFormData({ ...formData, birthDate })}
+              placeholder={t('common.datePlaceholder')}
+              aria-label={t('personal.studentForm.birthDate')}
             />
           </div>
         </div>
@@ -1430,7 +1546,7 @@ function StudentFormFields({
         </div>
 
         <div>
-          <label className="block text-sm font-semibold text-dark-700 mb-3">
+          <label className="student-form-section__title block">
             {t('personal.studentForm.trainingDays')}
           </label>
           <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
@@ -1677,6 +1793,25 @@ function EditStudentModal({ student, onClose, onSuccess }: { student: Student; o
             toggleDay={toggleDay}
             paymentHintKey="paymentDueDayHintShort"
           />
+          {(student.medicalConditionNote || student.medicalReportUrl) && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 space-y-2">
+              <p className="text-sm font-semibold text-amber-900">{t('personal.studentMedical.title')}</p>
+              {student.medicalConditionNote && (
+                <p className="text-sm text-amber-950 whitespace-pre-line">{student.medicalConditionNote}</p>
+              )}
+              {student.medicalReportUrl && (
+                <a
+                  href={resolveAssetUrl(student.medicalReportUrl) || student.medicalReportUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-sm font-semibold text-accent-700 hover:text-accent-800"
+                >
+                  <FileText className="h-4 w-4" />
+                  {t('personal.studentMedical.viewReport')}
+                </a>
+              )}
+            </div>
+          )}
           <div className="flex flex-col-reverse sm:flex-row gap-3 pt-2">
             <button type="button" onClick={onClose} className="flex-1 px-6 py-3 border-2 border-dark-200 text-dark-700 font-semibold rounded-xl hover:bg-dark-50 transition-colors">{t('common.cancel')}</button>
             <button type="submit" disabled={loading || !formData.name} className="flex-1 btn-primary disabled:opacity-50 disabled:cursor-not-allowed">{loading ? t('common.saving') : t('common.saveChanges')}</button>
@@ -1881,8 +2016,368 @@ function ExerciseLibraryPanel({
   );
 }
 
+function StudentWorkoutProgramPanel({
+  student,
+  onRefresh,
+}: {
+  student: Student;
+  onRefresh: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const locale = appLocaleToDateLocale(i18n.language);
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [error, setError] = useState('');
+  const [expanded, setExpanded] = useState(false);
+
+  useEffect(() => {
+    setStartDate(toDateInputValue(student.workoutProgramStartDate));
+    setEndDate(toDateInputValue(student.workoutProgramEndDate));
+    setError('');
+    const currentStatus = getWorkoutProgramStatus(
+      student.workoutProgramStartDate,
+      student.workoutProgramEndDate
+    );
+    setExpanded(
+      !student.workoutProgramStartDate && !student.workoutProgramEndDate
+        ? true
+        : currentStatus === 'expired'
+    );
+  }, [student.id, student.workoutProgramStartDate, student.workoutProgramEndDate]);
+
+  const status = getWorkoutProgramStatus(student.workoutProgramStartDate, student.workoutProgramEndDate);
+  const summaryEndDate = endDate || student.workoutProgramEndDate;
+  const summaryEndBr = summaryEndDate ? isoToBrDate(summaryEndDate) : '';
+
+  const handleSave = async () => {
+    if (startDate && endDate && endDate < startDate) {
+      setError(t('personal.workouts.programInvalidRange'));
+      return;
+    }
+    try {
+      setSaving(true);
+      setError('');
+      await api.put(`/students/${student.id}`, {
+        workoutProgramStartDate: startDate || null,
+        workoutProgramEndDate: endDate || null,
+      });
+      onRefresh();
+      setExpanded(false);
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error;
+      setError(msg || t('errors.updateStudent'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleReset = async () => {
+    if (!window.confirm(t('personal.workouts.programResetConfirm'))) return;
+    try {
+      setResetting(true);
+      setError('');
+      await api.post(`/students/${student.id}/reset-workout-program`);
+      onRefresh();
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error;
+      setError(msg || t('errors.deleteWorkout'));
+    } finally {
+      setResetting(false);
+    }
+  };
+
+  const statusClasses: Record<ReturnType<typeof getWorkoutProgramStatus>, string> = {
+    unset: 'bg-dark-50 text-dark-600 border-dark-200',
+    upcoming: 'bg-amber-50 text-amber-800 border-amber-200',
+    active: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+    expired: 'bg-red-50 text-red-700 border-red-200',
+  };
+
+  return (
+    <div className="treinos-student-card__program">
+      <button
+        type="button"
+        onClick={() => setExpanded((open) => !open)}
+        aria-expanded={expanded}
+        className="flex w-full items-center gap-3 text-left"
+      >
+        <span className="treinos-student-card__panel-icon" aria-hidden>
+          <Calendar className="h-3.5 w-3.5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <span className="treinos-student-card__panel-title mb-0">
+            {t('personal.workouts.programPeriodTitle')}
+          </span>
+          {!expanded && (
+            <p className="mt-1 text-[10px] font-medium text-dark-600 tabular-nums">
+              {summaryEndBr
+                ? t('personal.workouts.programActiveUntilShort', { date: summaryEndBr })
+                : t('personal.workouts.programNoEndDate')}
+            </p>
+          )}
+        </div>
+        {!expanded && (
+          <span
+            className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide ${statusClasses[status]}`}
+          >
+            {t(`personal.workouts.programStatus.${status}`)}
+          </span>
+        )}
+        {expanded && (
+          <span
+            className={`inline-flex shrink-0 items-center rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${statusClasses[status]}`}
+          >
+            {t(`personal.workouts.programStatus.${status}`)}
+          </span>
+        )}
+        <ChevronDown
+          className={`h-4 w-4 shrink-0 text-dark-400 transition-transform duration-200 ${
+            expanded ? 'rotate-180' : ''
+          }`}
+          strokeWidth={2.25}
+          aria-hidden
+        />
+      </button>
+
+      {expanded && (
+        <div className="mt-4 pt-4 border-t border-dark-100">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label className="block text-xs font-semibold text-dark-600 mb-1.5">
+            {t('personal.workouts.programStartDate')}
+          </label>
+          <BrDateInput
+            value={startDate}
+            onChange={setStartDate}
+            placeholder={t('common.datePlaceholder')}
+            aria-label={t('personal.workouts.programStartDate')}
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-dark-600 mb-1.5">
+            {t('personal.workouts.programEndDate')}
+          </label>
+          <BrDateInput
+            value={endDate}
+            onChange={setEndDate}
+            min={startDate || undefined}
+            placeholder={t('common.datePlaceholder')}
+            aria-label={t('personal.workouts.programEndDate')}
+          />
+        </div>
+      </div>
+
+      {error && <p className="text-xs text-red-600 mt-2">{error}</p>}
+
+      {status === 'active' && student.workoutProgramEndDate && (
+        <p className="text-xs text-dark-500 mt-2">
+          {t('personal.workouts.programActiveUntil', {
+            date: formatProgramDate(student.workoutProgramEndDate, locale),
+          })}
+        </p>
+      )}
+
+      {status === 'expired' && (
+        <p className="mt-3 text-xs font-medium text-red-800">
+          {t('personal.workouts.programExpiredMessage')}
+        </p>
+      )}
+
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={handleSave}
+          disabled={saving}
+          className="inline-flex items-center gap-2 rounded-xl bg-accent-500 px-3 py-2 text-xs font-semibold text-white hover:bg-accent-600 disabled:opacity-60 shadow-soft"
+        >
+          {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+          {status === 'expired'
+            ? t('personal.workouts.programRenew')
+            : t('personal.workouts.programSave')}
+        </button>
+        {status === 'expired' && (
+          <button
+            type="button"
+            onClick={handleReset}
+            disabled={resetting}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60"
+          >
+            {resetting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+            {t('personal.workouts.programStartNew')}
+          </button>
+        )}
+      </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PersonalWorkoutExercisePreview({
+  exercises,
+  sectionOrder,
+}: {
+  exercises: Exercise[];
+  sectionOrder?: ExerciseCategory[];
+}) {
+  const { t } = useTranslation();
+  const sortedExercises = useMemo(
+    () => sortExercisesBySectionOrder(exercises, sectionOrder),
+    [exercises, sectionOrder]
+  );
+  const sections = useMemo(
+    () => {
+      const orderedCategories = normalizeSectionOrder(sectionOrder);
+      return orderedCategories
+        .map((category, orderIndex) => ({
+          category,
+          topicNumber: orderIndex + 1,
+          title: t(getSectionTitleKey(category, 'personal')),
+          exercises: sortedExercises.filter((exercise) => exerciseCategoryOf(exercise) === category),
+        }))
+        .filter((section) => section.exercises.length > 0);
+    },
+    [sectionOrder, sortedExercises, t]
+  );
+
+  if (sortedExercises.length === 0) return null;
+
+  return (
+    <div className="p-4 md:p-5 space-y-6">
+      {sections.map((section) => (
+        <div key={section.category}>
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h5 className="text-base font-display font-bold text-dark-900">
+              {section.topicNumber}. {section.title}
+            </h5>
+            <span className="text-xs font-semibold text-dark-400">
+              {t('personal.workouts.exerciseCount', { count: section.exercises.length })}
+            </span>
+          </div>
+
+          <div className="space-y-3">
+            {section.exercises.map((exercise) => {
+              const idx = sortedExercises.indexOf(exercise);
+              const imageSrc = exercise.imageUrl
+                ? resolveAssetUrl(exercise.imageUrl) || exercise.imageUrl
+                : null;
+
+              return (
+                <div
+                  key={exercise.id ?? `${section.category}-${idx}`}
+                  className="rounded-2xl border border-dark-100 bg-white p-3 shadow-soft"
+                >
+                  <div className="flex gap-3">
+                    <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-xl border border-dark-100 bg-dark-50">
+                      {imageSrc ? (
+                        <img
+                          src={imageSrc}
+                          alt={exercise.name}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-accent-50 to-orange-50">
+                          <span className="text-lg font-display font-bold text-accent-600">{idx + 1}</span>
+                          <Dumbbell className="mt-1 h-4 w-4 text-accent-400" />
+                        </div>
+                      )}
+                      <span className="absolute left-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-lg bg-accent-500 text-xs font-bold text-white shadow-medium">
+                        {idx + 1}
+                      </span>
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <h6 className="font-display text-base font-bold leading-snug text-dark-900">
+                        {exercise.name}
+                      </h6>
+
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        <div className="min-w-[3.5rem] rounded-xl border border-dark-100 bg-dark-50 px-2.5 py-1.5 text-center">
+                          <p className="text-[10px] font-semibold uppercase tracking-wide text-dark-400">
+                            {t('personal.workouts.setsLabel')}
+                          </p>
+                          <p className="text-sm font-bold text-dark-900">{exercise.sets}</p>
+                        </div>
+                        <div className="min-w-[3.5rem] rounded-xl border border-dark-100 bg-dark-50 px-2.5 py-1.5 text-center">
+                          <p className="text-[10px] font-semibold uppercase tracking-wide text-dark-400">
+                            {t('personal.workouts.repsLabel')}
+                          </p>
+                          <p className="text-sm font-bold text-dark-900">{exercise.reps}</p>
+                        </div>
+                        {exercise.rest && (
+                          <div className="min-w-[3.5rem] rounded-xl border border-dark-100 bg-dark-50 px-2.5 py-1.5 text-center">
+                            <p className="text-[10px] font-semibold uppercase tracking-wide text-dark-400">
+                              {t('personal.workouts.restLabel')}
+                            </p>
+                            <p className="text-sm font-bold text-dark-900">{exercise.rest}</p>
+                          </div>
+                        )}
+                        {exercise.weight && (
+                          <div className="min-w-[3.5rem] rounded-xl border border-dark-100 bg-dark-50 px-2.5 py-1.5 text-center">
+                            <p className="text-[10px] font-semibold uppercase tracking-wide text-dark-400">
+                              {t('personal.workouts.weightLabel')}
+                            </p>
+                            <p className="text-sm font-bold text-dark-900">{exercise.weight}</p>
+                          </div>
+                        )}
+                      </div>
+
+                      {exercise.notes && (
+                        <p className="mt-2 line-clamp-2 text-xs italic text-dark-500">💡 {exercise.notes}</p>
+                      )}
+                    </div>
+                  </div>
+
+                  {exercise.videoUrl && (
+                    <div className="mt-3 border-t border-dark-100 pt-3">
+                      {getYoutubeVideoId(exercise.videoUrl) ? (
+                        <div className="overflow-hidden rounded-xl border border-dark-200 bg-white">
+                          <div className="aspect-video">
+                            <iframe
+                              src={`https://www.youtube.com/embed/${getYoutubeVideoId(exercise.videoUrl)}`}
+                              title={t('personal.suggestions.demoTitle', { name: exercise.name })}
+                              className="h-full w-full"
+                              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                              referrerPolicy="strict-origin-when-cross-origin"
+                              allowFullScreen
+                            />
+                          </div>
+                          <a
+                            href={exercise.videoUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-2 px-3 py-2 text-sm font-semibold text-accent-600 hover:text-accent-700"
+                          >
+                            {t('personal.suggestions.viewOnYoutube')}
+                          </a>
+                        </div>
+                      ) : (
+                        <a
+                          href={exercise.videoUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-2 rounded-xl bg-dark-50 px-3 py-2 text-sm font-semibold text-accent-600 hover:bg-dark-100"
+                        >
+                          {t('personal.suggestions.viewVideoOnYoutube')}
+                        </a>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function TreinosPage() {
   const { t } = useTranslation();
+  const location = useLocation();
   const daysOfWeek = useWeekdayOptions(true);
   const [workouts, setWorkouts] = useState<Workout[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
@@ -1898,17 +2393,29 @@ function TreinosPage() {
   const [loading, setLoading] = useState(true);
   const [workoutToDelete, setWorkoutToDelete] = useState<Workout | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const appliedNavStudentRef = useRef<string | null>(null);
 
   useEffect(() => {
     loadData();
   }, []);
 
   useEffect(() => {
-    // Selecionar automaticamente o primeiro aluno quando carregado
-    if (students.length > 0 && !selectedStudent) {
-      setSelectedStudent(students[0].id);
+    if (students.length === 0) return;
+
+    const stateStudentId = (location.state as { studentId?: string } | null)?.studentId;
+    if (
+      stateStudentId &&
+      stateStudentId !== appliedNavStudentRef.current &&
+      students.some((s) => s.id === stateStudentId)
+    ) {
+      appliedNavStudentRef.current = stateStudentId;
+      setSelectedStudent(stateStudentId);
+      setTreinosView('student');
+      return;
     }
-  }, [students]);
+
+    setSelectedStudent((current) => current || students[0].id);
+  }, [students, location.state]);
 
   useEffect(() => {
     setSelectedDay(null);
@@ -1956,6 +2463,8 @@ function TreinosPage() {
     ...day,
     workout: studentWorkouts.find((w) => w.dayOfWeek === day.value),
   }));
+  const todayWeekday = getTodayWeekday();
+  const configuredDayCount = workoutsByDay.filter((d) => d.workout).length;
 
   if (loading) {
     return (
@@ -2029,84 +2538,149 @@ function TreinosPage() {
       ) : (
         <>
           {/* Seletor de Aluno */}
-          <div className="card-modern p-4 md:p-6 mb-6">
-            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-              <div className="flex-1">
-                <label className="block text-sm font-semibold text-dark-700 mb-2">
+          <div className="card-modern treinos-student-card mb-6">
+            <div className="treinos-student-card__hero">
+              <div
+                className="treinos-student-card__avatar"
+                aria-hidden
+              >
+                {selectedStudentData?.name?.charAt(0).toUpperCase() ?? '?'}
+              </div>
+              <div className="treinos-student-card__hero-body">
+                <span className="treinos-student-card__eyebrow">
                   {t('personal.workouts.selectStudent')}
-                </label>
+                </span>
                 <CustomSelect
                   value={selectedStudent}
                   onChange={setSelectedStudent}
-                  options={students.map((s) => ({ value: s.id, label: s.name }))}
+                  options={students.map((s) => ({
+                    value: s.id,
+                    label: s.workoutProgramAdjustmentPending
+                      ? `${s.name} · ${t('personal.workouts.programAdjustmentPendingShort')}`
+                      : s.name,
+                  }))}
                   placeholder={t('personal.workouts.selectStudent')}
                   aria-label={t('personal.workouts.selectStudent')}
                 />
               </div>
             </div>
 
-            {selectedStudentData?.trainingDays && selectedStudentData.trainingDays.length > 0 && (
-              <div className="mt-4 rounded-xl bg-blue-50/60 border border-blue-100 px-3 py-3">
-                <p className="text-xs font-semibold text-blue-900 mb-2">
-                  {t('personal.workouts.studentTrainingDaysLabel')}
-                </p>
-                <StudentTrainingDaysBadges
-                  trainingDays={selectedStudentData.trainingDays}
-                  className="mt-0"
-                />
+            {selectedStudentData && (
+              <div className="treinos-student-card__context">
+                {selectedStudentData.trainingDays && selectedStudentData.trainingDays.length > 0 && (
+                  <div className="treinos-student-card__panel">
+                    <div className="mb-3 flex items-center gap-2">
+                      <span className="treinos-student-card__panel-icon" aria-hidden>
+                        <CalendarDays className="h-3.5 w-3.5" />
+                      </span>
+                      <h4 className="treinos-student-card__panel-title">
+                        {t('personal.workouts.studentTrainingDaysLabel')}
+                      </h4>
+                    </div>
+                    <StudentTrainingDaysBadges
+                      trainingDays={selectedStudentData.trainingDays}
+                      tone="accent"
+                      className="mt-0"
+                    />
+                  </div>
+                )}
+
+                <div
+                  className={`treinos-student-card__panel ${
+                    !selectedStudentData.trainingDays?.length ? 'md:col-span-2' : ''
+                  }`}
+                >
+                  <StudentWorkoutProgramPanel student={selectedStudentData} onRefresh={loadData} />
+                </div>
               </div>
             )}
           </div>
 
+          {selectedStudentData?.workoutProgramAdjustmentPending && (
+            <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+              <p className="text-sm font-semibold text-amber-900">
+                {t('personal.workouts.programAdjustmentPendingTitle')}
+              </p>
+              <p className="text-xs text-amber-800 mt-1">
+                {t('personal.workouts.programAdjustmentPendingDesc')}
+              </p>
+            </div>
+          )}
+
           <div className="card-modern p-4 md:p-6 mb-6">
-            <h3 className="text-lg font-display font-bold text-dark-900 mb-4">
-              {t('personal.workouts.selectWeekday')}
-            </h3>
-            <div className="grid grid-cols-3 md:grid-cols-7 gap-2">
+            <div className="workout-week-list__head">
+              <div>
+                <h3 className="text-lg font-display font-bold text-dark-900">
+                  {t('personal.workouts.selectWeekday')}
+                </h3>
+              </div>
+              <div
+                className="workout-week-list__meter"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={workoutsByDay.length}
+                aria-valuenow={configuredDayCount}
+                aria-label={t('personal.workouts.weekdayProgress', {
+                  configured: configuredDayCount,
+                  total: workoutsByDay.length,
+                })}
+              >
+                <div className="workout-week-list__meter-track">
+                  <div
+                    className="workout-week-list__meter-fill"
+                    style={{ width: `${Math.round((configuredDayCount / workoutsByDay.length) * 100)}%` }}
+                  />
+                </div>
+                <span className="workout-week-list__meter-label">
+                  {t('personal.workouts.weekdayProgress', {
+                    configured: configuredDayCount,
+                    total: workoutsByDay.length,
+                  })}
+                </span>
+              </div>
+            </div>
+
+            <ul
+              className="workout-week-list"
+              role="listbox"
+              aria-label={t('personal.workouts.selectWeekday')}
+            >
               {workoutsByDay.map((day) => {
                 const isSelected = selectedDay === day.value;
                 const hasWorkout = Boolean(day.workout);
+                const isToday = day.value === todayWeekday;
 
                 return (
-                  <button
-                    key={day.value}
-                    type="button"
-                    onClick={() => setSelectedDay(day.value)}
-                    className={`p-2 sm:p-2.5 rounded-xl transition-all text-center ${
-                      isSelected
-                        ? 'bg-gradient-accent text-white shadow-strong scale-[1.02]'
-                        : hasWorkout
-                          ? 'bg-blue-50 hover:bg-blue-100 border-2 border-blue-200'
-                          : 'bg-dark-50 hover:bg-dark-100 border-2 border-dashed border-dark-200'
-                    }`}
-                  >
-                    <div
-                      className={`text-sm font-bold ${
-                        isSelected ? 'text-white' : hasWorkout ? 'text-blue-800' : 'text-dark-500'
-                      }`}
+                  <li key={day.value} className="workout-week-list__item">
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={isSelected}
+                      aria-label={`${day.label}${hasWorkout ? `: ${day.workout!.name}` : `: ${t('personal.workouts.dayNoWorkoutShort')}`}`}
+                      onClick={() => setSelectedDay(day.value)}
+                      className={[
+                        'workout-week-list__cell',
+                        hasWorkout ? 'workout-week-list__cell--configured' : 'workout-week-list__cell--empty',
+                        isSelected ? 'workout-week-list__cell--selected' : '',
+                        isToday ? 'workout-week-list__cell--today' : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' ')}
                     >
-                      {day.short}
-                    </div>
-                    <div
-                      className={`text-[10px] font-semibold mt-0.5 leading-tight ${
-                        isSelected ? 'text-white/90' : hasWorkout ? 'text-blue-600' : 'text-dark-400'
-                      }`}
-                    >
-                      {day.label}
-                    </div>
-                    <p
-                      className={`text-[10px] mt-1 leading-tight line-clamp-2 ${
-                        isSelected ? 'text-white/90' : hasWorkout ? 'text-blue-600' : 'text-dark-400'
-                      }`}
-                    >
-                      {hasWorkout
-                        ? day.workout!.name
-                        : t('personal.workouts.dayNoWorkoutShort')}
-                    </p>
-                  </button>
+                      {isToday && (
+                        <span className="workout-week-list__today">{t('personal.workouts.todayBadge')}</span>
+                      )}
+                      <span className="workout-week-list__tile">{day.short}</span>
+                      <span className="workout-week-list__meta">
+                        {hasWorkout
+                          ? day.workout!.name
+                          : t('personal.workouts.dayNoWorkoutShort')}
+                      </span>
+                    </button>
+                  </li>
                 );
               })}
-            </div>
+            </ul>
           </div>
 
           {/* Card do Dia Selecionado */}
@@ -2133,14 +2707,27 @@ function TreinosPage() {
                         {dayData.workout ? t('common.workoutConfigured') : t('common.noWorkoutDefined')}
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedDay(null)}
-                      className="shrink-0 rounded-xl bg-white/15 p-2 text-white/90 ring-1 ring-white/20 transition-colors hover:bg-white/25"
-                      aria-label={t('common.close')}
-                    >
-                      <X className="h-5 w-5" />
-                    </button>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {dayData.workout && (
+                        <button
+                          type="button"
+                          onClick={() => setWorkoutToEdit(dayData.workout!)}
+                          className="shrink-0 rounded-xl bg-white/15 p-2 text-white/90 ring-1 ring-white/20 transition-colors hover:bg-white/25"
+                          title={t('common.edit')}
+                          aria-label={t('common.edit')}
+                        >
+                          <Edit2 className="h-5 w-5" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setSelectedDay(null)}
+                        className="shrink-0 rounded-xl bg-white/15 p-2 text-white/90 ring-1 ring-white/20 transition-colors hover:bg-white/25"
+                        aria-label={t('common.close')}
+                      >
+                        <X className="h-5 w-5" />
+                      </button>
+                    </div>
                   </div>
 
                   {dayData.workout ? (
@@ -2154,34 +2741,17 @@ function TreinosPage() {
                         </p>
                       )}
 
-                      <div className="relative mt-4 flex items-center justify-between gap-3 rounded-2xl bg-white/90 px-3 py-2.5 text-accent-900 shadow-soft">
+                      <div className="relative mt-4 flex items-center gap-3 rounded-2xl bg-white/90 px-3 py-2.5 text-accent-900 shadow-soft">
                         <div className="flex items-center gap-2 min-w-0">
                           <Dumbbell className="h-4 w-4 shrink-0 text-accent-600" />
                           <span className="text-sm font-semibold truncate">
                             {t('personal.workouts.exerciseCount', {
-                              count: dayData.workout.exercises?.length || 0,
+                              count: countExercisesForCategory(
+                                dayData.workout.exercises || [],
+                                'STRENGTH'
+                              ),
                             })}
                           </span>
-                        </div>
-                        <div className="flex shrink-0 gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setWorkoutToEdit(dayData.workout!)}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-accent-50 px-2.5 py-1.5 text-xs font-semibold text-accent-700 transition-colors hover:bg-accent-100"
-                            title={t('common.edit')}
-                          >
-                            <Edit2 className="h-3.5 w-3.5" />
-                            <span className="hidden sm:inline">{t('common.edit')}</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setWorkoutToDelete(dayData.workout!)}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-600 transition-colors hover:bg-red-100"
-                            title={t('common.delete')}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            <span className="hidden sm:inline">{t('common.delete')}</span>
-                          </button>
                         </div>
                       </div>
                     </>
@@ -2198,134 +2768,10 @@ function TreinosPage() {
 
                 {dayData.workout ? (
                   dayData.workout.exercises && dayData.workout.exercises.length > 0 ? (
-                    <div className="p-4 md:p-5">
-                      <div className="mb-3 flex items-center justify-between gap-2">
-                        <h5 className="text-base font-display font-bold text-dark-900">
-                          {t('personal.workouts.exercisesTitle')}
-                        </h5>
-                        <span className="text-xs font-semibold text-dark-400">
-                          {t('personal.workouts.exerciseCount', {
-                            count: dayData.workout.exercises.length,
-                          })}
-                        </span>
-                      </div>
-
-                      <div className="space-y-3">
-                        {dayData.workout.exercises.map((exercise, idx) => {
-                          const imageSrc = exercise.imageUrl
-                            ? resolveAssetUrl(exercise.imageUrl) || exercise.imageUrl
-                            : null;
-
-                          return (
-                            <div
-                              key={exercise.id ?? idx}
-                              className="rounded-2xl border border-dark-100 bg-white p-3 shadow-soft"
-                            >
-                              <div className="flex gap-3">
-                                <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-xl border border-dark-100 bg-dark-50">
-                                  {imageSrc ? (
-                                    <img
-                                      src={imageSrc}
-                                      alt={exercise.name}
-                                      className="h-full w-full object-cover"
-                                    />
-                                  ) : (
-                                    <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-accent-50 to-orange-50">
-                                      <span className="text-lg font-display font-bold text-accent-600">
-                                        {idx + 1}
-                                      </span>
-                                      <Dumbbell className="mt-1 h-4 w-4 text-accent-400" />
-                                    </div>
-                                  )}
-                                  <span className="absolute left-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-lg bg-accent-500 text-xs font-bold text-white shadow-medium">
-                                    {idx + 1}
-                                  </span>
-                                </div>
-
-                                <div className="min-w-0 flex-1">
-                                  <h6 className="font-display text-base font-bold leading-snug text-dark-900">
-                                    {exercise.name}
-                                  </h6>
-
-                                  <div className="mt-2 flex flex-wrap gap-1.5">
-                                    <div className="min-w-[3.5rem] rounded-xl border border-dark-100 bg-dark-50 px-2.5 py-1.5 text-center">
-                                      <p className="text-[10px] font-semibold uppercase tracking-wide text-dark-400">
-                                        {t('personal.workouts.setsLabel')}
-                                      </p>
-                                      <p className="text-sm font-bold text-dark-900">{exercise.sets}</p>
-                                    </div>
-                                    <div className="min-w-[3.5rem] rounded-xl border border-dark-100 bg-dark-50 px-2.5 py-1.5 text-center">
-                                      <p className="text-[10px] font-semibold uppercase tracking-wide text-dark-400">
-                                        {t('personal.workouts.repsLabel')}
-                                      </p>
-                                      <p className="text-sm font-bold text-dark-900">{exercise.reps}</p>
-                                    </div>
-                                    {exercise.rest && (
-                                      <div className="min-w-[3.5rem] rounded-xl border border-dark-100 bg-dark-50 px-2.5 py-1.5 text-center">
-                                        <p className="text-[10px] font-semibold uppercase tracking-wide text-dark-400">
-                                          {t('personal.workouts.restLabel')}
-                                        </p>
-                                        <p className="text-sm font-bold text-dark-900">{exercise.rest}</p>
-                                      </div>
-                                    )}
-                                    {exercise.weight && (
-                                      <div className="min-w-[3.5rem] rounded-xl border border-dark-100 bg-dark-50 px-2.5 py-1.5 text-center">
-                                        <p className="text-[10px] font-semibold uppercase tracking-wide text-dark-400">
-                                          {t('personal.workouts.weightLabel')}
-                                        </p>
-                                        <p className="text-sm font-bold text-dark-900">{exercise.weight}</p>
-                                      </div>
-                                    )}
-                                  </div>
-
-                                  {exercise.notes && (
-                                    <p className="mt-2 line-clamp-2 text-xs italic text-dark-500">
-                                      💡 {exercise.notes}
-                                    </p>
-                                  )}
-                                </div>
-                              </div>
-
-                              {exercise.videoUrl && (
-                                <div className="mt-3 border-t border-dark-100 pt-3">
-                                  {getYoutubeVideoId(exercise.videoUrl) ? (
-                                    <div className="overflow-hidden rounded-xl border border-dark-200 bg-white">
-                                      <div className="aspect-video">
-                                        <iframe
-                                          src={`https://www.youtube.com/embed/${getYoutubeVideoId(exercise.videoUrl)}`}
-                                          title={t('personal.suggestions.demoTitle', { name: exercise.name })}
-                                          className="h-full w-full"
-                                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                                          referrerPolicy="strict-origin-when-cross-origin"
-                                          allowFullScreen
-                                        />
-                                      </div>
-                                      <a
-                                        href={exercise.videoUrl}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="inline-flex items-center gap-2 px-3 py-2 text-sm font-semibold text-accent-600 hover:text-accent-700"
-                                      >
-                                        {t('personal.suggestions.viewOnYoutube')}
-                                      </a>
-                                    </div>
-                                  ) : (
-                                    <a
-                                      href={exercise.videoUrl}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="inline-flex items-center gap-2 rounded-xl bg-dark-50 px-3 py-2 text-sm font-semibold text-accent-600 hover:bg-dark-100"
-                                    >
-                                      {t('personal.suggestions.viewVideoOnYoutube')}
-                                    </a>
-                                  )}
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
+                    <PersonalWorkoutExercisePreview
+                      exercises={dayData.workout.exercises}
+                      sectionOrder={dayData.workout.sectionOrder}
+                    />
                   ) : null
                 ) : (
                   <div className="px-4 py-8 md:px-6 md:py-10 text-center">
@@ -2512,9 +2958,6 @@ function PerfilPage() {
 
         {showPlans && (
           <div className="mt-6 pt-6 border-t border-dark-100">
-            <p className="text-dark-600 text-sm mb-4">
-              {isPro ? t('subscription.manageTitle') : t('subscription.compareTitle')}
-            </p>
             <div className="grid grid-cols-1 gap-4">
               <div className="rounded-xl border-2 border-dark-200 bg-dark-50/50 p-5">
                 <div className="flex items-center justify-between mb-3">
@@ -2620,175 +3063,281 @@ function PerfilPage() {
           </div>
         </div>
 
-        <div className="space-y-5">
-          <div>
-            <h4 className="text-base font-display font-bold text-dark-900 mb-3">
-              {t('personal.accountInfo')}
-            </h4>
-            {profileError && (
-              <p className="text-red-600 text-sm mb-3">{profileError}</p>
-            )}
-            {editing ? (
-              <div className="space-y-3">
-                <div>
-                  <label className="text-sm text-dark-500 mb-1 block">{t('personal.profile.name')}</label>
-                  <input
-                    type="text"
-                    value={form.name}
-                    onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-                    className="input-modern"
-                  />
-                </div>
-                <div>
-                  <label className="text-sm text-dark-500 mb-1 block">{t('personal.profile.email')}</label>
-                  <p className="text-dark-600 py-2">{user?.email}</p>
-                  <p className="text-xs text-dark-400">{t('personal.profile.emailReadonly')}</p>
-                </div>
-                <div>
-                  <label className="text-sm text-dark-500 mb-1 block">{t('personal.profile.phone')}</label>
-                  <input
-                    type="tel"
-                    value={form.phone}
-                    onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
-                    placeholder={t('personal.profile.phonePlaceholder')}
-                    className="input-modern"
-                  />
-                </div>
-                <div>
-                  <label className="text-sm text-dark-500 mb-1 block">{t('personal.profile.taxId')}</label>
-                  <input
-                    type="text"
-                    value={form.taxId}
-                    onChange={(e) => {
-                      const v = e.target.value.replace(/\D/g, '').slice(0, 11);
-                      setForm((f) => ({ ...f, taxId: formatCpfDisplay(v) }));
-                    }}
-                    placeholder={t('personal.profile.taxIdPlaceholder')}
-                    className="input-modern"
-                  />
-                </div>
-                <div className="border-t border-dark-100 pt-4 mt-4">
-                  <p className="text-sm font-semibold text-dark-700 mb-3">{t('personal.profile.addressOptional')}</p>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    <div className="md:col-span-2">
-                      <label className="text-sm text-dark-500 mb-1 block">{t('personal.profile.cep')}</label>
-                      <input
-                        type="text"
-                        value={form.postalCode}
-                        onChange={(e) => {
-                          const v = e.target.value.replace(/\D/g, '').slice(0, 8);
-                          setForm((f) => ({ ...f, postalCode: formatCepDisplay(v) }));
-                        }}
-                        placeholder={t('personal.profile.cepPlaceholder')}
-                        className="input-modern"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-sm text-dark-500 mb-1 block">{t('personal.profile.street')}</label>
-                      <input
-                        type="text"
-                        value={form.address}
-                        onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))}
-                        placeholder={t('personal.profile.streetPlaceholder')}
-                        className="input-modern"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-sm text-dark-500 mb-1 block">{t('personal.profile.number')}</label>
-                      <input
-                        type="text"
-                        value={form.addressNumber}
-                        onChange={(e) => setForm((f) => ({ ...f, addressNumber: e.target.value }))}
-                        placeholder={t('personal.profile.numberPlaceholder')}
-                        className="input-modern"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-sm text-dark-500 mb-1 block">{t('personal.profile.complement')}</label>
-                      <input
-                        type="text"
-                        value={form.complement}
-                        onChange={(e) => setForm((f) => ({ ...f, complement: e.target.value }))}
-                        placeholder={t('personal.profile.complementPlaceholder')}
-                        className="input-modern"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-sm text-dark-500 mb-1 block">{t('personal.profile.district')}</label>
-                      <input
-                        type="text"
-                        value={form.province}
-                        onChange={(e) => setForm((f) => ({ ...f, province: e.target.value }))}
-                        placeholder={t('personal.profile.districtPlaceholder')}
-                        className="input-modern"
-                      />
-                    </div>
-                  </div>
-                </div>
-                <div className="flex gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={handleSaveProfile}
-                    disabled={saving}
-                    className="px-4 py-2.5 rounded-xl bg-accent-500 text-white font-semibold text-sm disabled:opacity-70"
-                  >
-                    {saving ? t('common.saving') : t('common.save')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { setEditing(false); setForm({ name: user?.name ?? '', phone: user?.phone ?? '', taxId: user?.taxId ? formatCpfDisplay(user.taxId) : '', address: user?.address ?? '', addressNumber: user?.addressNumber ?? '', complement: user?.complement ?? '', province: user?.province ?? '', postalCode: user?.postalCode ? formatCepDisplay(user.postalCode) : '' }); }}
-                    className="px-4 py-2.5 rounded-xl border border-dark-200 text-dark-700 font-medium text-sm"
-                  >
-                    {t('common.cancel')}
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                <div className="bg-dark-50 rounded-lg p-4">
-                  <p className="text-sm text-dark-500 mb-1">{t('personal.profile.name')}</p>
-                  <p className="text-dark-900 font-semibold">{user?.name}</p>
-                </div>
-                <div className="bg-dark-50 rounded-lg p-4">
-                  <p className="text-sm text-dark-500 mb-1">{t('personal.profile.email')}</p>
-                  <p className="text-dark-900 font-semibold">{user?.email}</p>
-                </div>
-                {(user?.phone || user?.taxId) && (
-                  <>
-                    {user?.phone && (
-                      <div className="bg-dark-50 rounded-lg p-4">
-                        <p className="text-sm text-dark-500 mb-1">{t('personal.profile.phone')}</p>
-                        <p className="text-dark-900 font-semibold">{user.phone}</p>
-                      </div>
-                    )}
-                    {user?.taxId && (
-                      <div className="bg-dark-50 rounded-lg p-4">
-                        <p className="text-sm text-dark-500 mb-1">{t('personal.profile.taxIdLabel')}</p>
-                        <p className="text-dark-900 font-semibold">{formatCpfDisplay(user.taxId)}</p>
-                      </div>
-                    )}
-                  </>
-                )}
-                {(user?.address || user?.postalCode) && (
-                  <div className="bg-dark-50 rounded-lg p-4">
-                    <p className="text-sm text-dark-500 mb-1">{t('personal.profile.address')}</p>
-                    <p className="text-dark-900 font-semibold">
-                      {[user.address, user.addressNumber && `nº ${user.addressNumber}`, user.complement, user.province].filter(Boolean).join(', ')}
-                      {user.postalCode && ` — ${t('personal.profile.postalCodeInline', { code: formatCepDisplay(user.postalCode) })}`}
-                    </p>
-                  </div>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setEditing(true)}
-                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-dark-200 text-dark-700 font-medium text-sm hover:bg-dark-50"
-                >
-                  <Edit2 className="w-3 h-3" />
-                  {t('personal.profile.editProfile')}
-                </button>
-              </div>
+        <div className="profile-account">
+          <div className="profile-account__header">
+            <div>
+              <h4 className="text-base font-display font-bold text-dark-900">
+                {t('personal.accountInfo')}
+              </h4>
+            </div>
+            {!editing && (
+              <button
+                type="button"
+                onClick={() => setEditing(true)}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-accent-200 bg-accent-50 px-3 py-2 text-xs font-semibold text-accent-700 transition-colors hover:bg-accent-100 md:text-sm"
+              >
+                <Edit2 className="h-3.5 w-3.5" />
+                {t('personal.profile.editShort')}
+              </button>
             )}
           </div>
+
+          {profileError && (
+            <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
+              {profileError}
+            </p>
+          )}
+
+          {editing ? (
+            <div className="space-y-4">
+              <section className="profile-account__section" aria-labelledby="profile-section-identity">
+                <h5 id="profile-section-identity" className="profile-account__section-title">
+                  <span className="profile-account__section-icon" aria-hidden>
+                    <UserIcon className="h-3.5 w-3.5" />
+                  </span>
+                  {t('personal.profile.sectionIdentity')}
+                </h5>
+                <div className="profile-account__field-grid">
+                  <div className="profile-account__field--full">
+                    <label className="profile-account__label" htmlFor="profile-name">{t('personal.profile.name')}</label>
+                    <input
+                      id="profile-name"
+                      type="text"
+                      autoComplete="name"
+                      value={form.name}
+                      onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                      className="input-modern"
+                    />
+                  </div>
+                  <div className="profile-account__field--full">
+                    <label className="profile-account__label">{t('personal.profile.email')}</label>
+                    <div className="profile-account__readonly" aria-readonly="true">
+                      <Mail className="h-4 w-4 shrink-0 text-dark-400" aria-hidden />
+                      <span className="min-w-0 truncate">{user?.email}</span>
+                      <span className="profile-account__readonly-badge">
+                        <Lock className="h-3 w-3" aria-hidden />
+                        {t('personal.profile.lockedField')}
+                      </span>
+                    </div>
+                    <p className="mt-2 text-xs text-dark-400">{t('personal.profile.emailReadonly')}</p>
+                  </div>
+                </div>
+              </section>
+
+              <section className="profile-account__section" aria-labelledby="profile-section-contact">
+                <h5 id="profile-section-contact" className="profile-account__section-title">
+                  <span className="profile-account__section-icon" aria-hidden>
+                    <Phone className="h-3.5 w-3.5" />
+                  </span>
+                  {t('personal.profile.sectionContact')}
+                </h5>
+                <div className="profile-account__field-grid">
+                  <div>
+                    <label className="profile-account__label" htmlFor="profile-phone">{t('personal.profile.phone')}</label>
+                    <input
+                      id="profile-phone"
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel"
+                      value={form.phone}
+                      onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
+                      placeholder={t('personal.profile.phonePlaceholder')}
+                      className="input-modern"
+                    />
+                  </div>
+                  <div>
+                    <label className="profile-account__label" htmlFor="profile-tax-id">{t('personal.profile.taxId')}</label>
+                    <input
+                      id="profile-tax-id"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      value={form.taxId}
+                      onChange={(e) => {
+                        const v = e.target.value.replace(/\D/g, '').slice(0, 11);
+                        setForm((f) => ({ ...f, taxId: formatCpfDisplay(v) }));
+                      }}
+                      placeholder={t('personal.profile.taxIdPlaceholder')}
+                      className="input-modern"
+                    />
+                  </div>
+                </div>
+              </section>
+
+              <section className="profile-account__section" aria-labelledby="profile-section-address">
+                <h5 id="profile-section-address" className="profile-account__section-title">
+                  <span className="profile-account__section-icon" aria-hidden>
+                    <MapPin className="h-3.5 w-3.5" />
+                  </span>
+                  {t('personal.profile.sectionAddress')}
+                </h5>
+                <div className="profile-account__field-grid">
+                  <div className="profile-account__field--full">
+                    <label className="profile-account__label" htmlFor="profile-cep">{t('personal.profile.cep')}</label>
+                    <input
+                      id="profile-cep"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="postal-code"
+                      value={form.postalCode}
+                      onChange={(e) => {
+                        const v = e.target.value.replace(/\D/g, '').slice(0, 8);
+                        setForm((f) => ({ ...f, postalCode: formatCepDisplay(v) }));
+                      }}
+                      placeholder={t('personal.profile.cepPlaceholder')}
+                      className="input-modern"
+                    />
+                  </div>
+                  <div className="sm:col-span-2 md:col-span-1">
+                    <label className="profile-account__label" htmlFor="profile-street">{t('personal.profile.street')}</label>
+                    <input
+                      id="profile-street"
+                      type="text"
+                      autoComplete="street-address"
+                      value={form.address}
+                      onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))}
+                      placeholder={t('personal.profile.streetPlaceholder')}
+                      className="input-modern"
+                    />
+                  </div>
+                  <div>
+                    <label className="profile-account__label" htmlFor="profile-number">{t('personal.profile.number')}</label>
+                    <input
+                      id="profile-number"
+                      type="text"
+                      autoComplete="off"
+                      value={form.addressNumber}
+                      onChange={(e) => setForm((f) => ({ ...f, addressNumber: e.target.value }))}
+                      placeholder={t('personal.profile.numberPlaceholder')}
+                      className="input-modern"
+                    />
+                  </div>
+                  <div>
+                    <label className="profile-account__label" htmlFor="profile-complement">{t('personal.profile.complement')}</label>
+                    <input
+                      id="profile-complement"
+                      type="text"
+                      autoComplete="off"
+                      value={form.complement}
+                      onChange={(e) => setForm((f) => ({ ...f, complement: e.target.value }))}
+                      placeholder={t('personal.profile.complementPlaceholder')}
+                      className="input-modern"
+                    />
+                  </div>
+                  <div className="profile-account__field--full sm:col-span-2">
+                    <label className="profile-account__label" htmlFor="profile-district">{t('personal.profile.district')}</label>
+                    <input
+                      id="profile-district"
+                      type="text"
+                      autoComplete="address-level2"
+                      value={form.province}
+                      onChange={(e) => setForm((f) => ({ ...f, province: e.target.value }))}
+                      placeholder={t('personal.profile.districtPlaceholder')}
+                      className="input-modern"
+                    />
+                  </div>
+                </div>
+              </section>
+
+              <div className="profile-account__actions">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditing(false);
+                    setForm({
+                      name: user?.name ?? '',
+                      phone: user?.phone ?? '',
+                      taxId: user?.taxId ? formatCpfDisplay(user.taxId) : '',
+                      address: user?.address ?? '',
+                      addressNumber: user?.addressNumber ?? '',
+                      complement: user?.complement ?? '',
+                      province: user?.province ?? '',
+                      postalCode: user?.postalCode ? formatCepDisplay(user.postalCode) : '',
+                    });
+                  }}
+                  className="w-full rounded-xl border border-dark-200 px-4 py-3 text-sm font-semibold text-dark-700 transition-colors hover:bg-dark-50 sm:w-auto sm:py-2.5"
+                >
+                  {t('common.cancel')}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveProfile}
+                  disabled={saving}
+                  className="w-full rounded-xl bg-accent-500 px-4 py-3 text-sm font-semibold text-white shadow-medium transition-colors hover:bg-accent-600 disabled:opacity-70 sm:w-auto sm:py-2.5"
+                >
+                  {saving ? t('common.saving') : t('common.save')}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-5">
+              <div className="profile-account__summary-group">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-dark-400">{t('personal.profile.sectionIdentity')}</p>
+                <div className="profile-account__summary-row">
+                  <span className="profile-account__summary-icon" aria-hidden><UserIcon className="h-4 w-4" /></span>
+                  <div className="min-w-0 flex-1">
+                    <p className="profile-account__summary-label">{t('personal.profile.name')}</p>
+                    <p className="profile-account__summary-value">{user?.name}</p>
+                  </div>
+                </div>
+                <div className="profile-account__summary-row">
+                  <span className="profile-account__summary-icon" aria-hidden><Mail className="h-4 w-4" /></span>
+                  <div className="min-w-0 flex-1">
+                    <p className="profile-account__summary-label">{t('personal.profile.email')}</p>
+                    <p className="profile-account__summary-value">{user?.email}</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="profile-account__summary-group">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-dark-400">{t('personal.profile.sectionContact')}</p>
+                <div className="profile-account__summary-row">
+                  <span className="profile-account__summary-icon" aria-hidden><Phone className="h-4 w-4" /></span>
+                  <div className="min-w-0 flex-1">
+                    <p className="profile-account__summary-label">{t('personal.profile.phone')}</p>
+                    <p className={user?.phone ? 'profile-account__summary-value' : 'profile-account__summary-empty'}>
+                      {user?.phone || t('personal.profile.notProvided')}
+                    </p>
+                  </div>
+                </div>
+                <div className="profile-account__summary-row">
+                  <span className="profile-account__summary-icon" aria-hidden><CreditCard className="h-4 w-4" /></span>
+                  <div className="min-w-0 flex-1">
+                    <p className="profile-account__summary-label">{t('personal.profile.taxIdLabel')}</p>
+                    <p className={user?.taxId ? 'profile-account__summary-value' : 'profile-account__summary-empty'}>
+                      {user?.taxId ? formatCpfDisplay(user.taxId) : t('personal.profile.notProvided')}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="profile-account__summary-group">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-dark-400">{t('personal.profile.sectionAddress')}</p>
+                <div className="profile-account__summary-row">
+                  <span className="profile-account__summary-icon" aria-hidden><MapPin className="h-4 w-4" /></span>
+                  <div className="min-w-0 flex-1">
+                    <p className="profile-account__summary-label">{t('personal.profile.address')}</p>
+                    {(user?.address || user?.postalCode) ? (
+                      <p className="profile-account__summary-value">
+                        {[user.address, user.addressNumber && `nº ${user.addressNumber}`, user.complement, user.province].filter(Boolean).join(', ')}
+                        {user.postalCode && (
+                          <>
+                            <br />
+                            <span className="text-dark-500 font-medium">
+                              {t('personal.profile.postalCodeInline', { code: formatCepDisplay(user.postalCode) })}
+                            </span>
+                          </>
+                        )}
+                      </p>
+                    ) : (
+                      <p className="profile-account__summary-empty">{t('personal.profile.notProvided')}</p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
 
           <div className="pt-5 border-t">
             <div className="flex flex-col md:flex-row gap-2 md:items-center">
@@ -2811,8 +3360,6 @@ function PerfilPage() {
               </button>
             </div>
           </div>
-
-        </div>
       </div>
 
       <div className="mb-6">
@@ -2886,12 +3433,283 @@ function DeleteWorkoutModal({
   );
 }
 
+function WorkoutExerciseCategorySection({
+  title,
+  addLabel,
+  emptyTitle,
+  emptyHint,
+  entries,
+  expandedExerciseIndex,
+  exerciseToDeleteIndex,
+  showSaveToLibrary,
+  headerActions,
+  onAdd,
+  onExpand,
+  onCollapse,
+  onConfirmDelete,
+  onCancelDelete,
+  onDelete,
+  onSaveToLibrary,
+  onUpdate,
+  onReorder,
+}: {
+  title: string;
+  addLabel: string;
+  emptyTitle: string;
+  emptyHint: string;
+  entries: { exercise: Exercise; index: number }[];
+  expandedExerciseIndex: number | null;
+  exerciseToDeleteIndex: number | null;
+  showSaveToLibrary?: boolean;
+  headerActions?: ReactNode;
+  onAdd: () => void;
+  onExpand: (index: number) => void;
+  onCollapse: () => void;
+  onConfirmDelete: (index: number) => void;
+  onCancelDelete: () => void;
+  onDelete: (index: number) => void;
+  onSaveToLibrary?: (index: number) => void;
+  onUpdate: (index: number, field: keyof Exercise, value: Exercise[keyof Exercise]) => void;
+  onReorder?: (fromPosition: number, toPosition: number) => void;
+}) {
+  const { t } = useTranslation();
+  const [draggingPos, setDraggingPos] = useState<number | null>(null);
+  const [dragOverPos, setDragOverPos] = useState<number | null>(null);
+  const canReorder = Boolean(onReorder) && entries.length > 1;
+
+  const resetDrag = () => {
+    setDraggingPos(null);
+    setDragOverPos(null);
+  };
+
+  const handleDrop = (position: number) => {
+    if (draggingPos === null || draggingPos === position || !onReorder) return;
+    onReorder(draggingPos, position);
+    resetDrag();
+  };
+
+  return (
+    <div>
+      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 mb-4">
+        <h4 className="text-lg font-display font-bold text-dark-900">
+          {title} ({entries.length})
+        </h4>
+        <div className="flex flex-wrap gap-2">
+          {headerActions}
+          <button type="button" onClick={onAdd} className="btn-primary text-sm inline-flex items-center gap-2">
+            <Plus className="w-4 h-4" />
+            {addLabel}
+          </button>
+        </div>
+      </div>
+
+      {entries.length === 0 ? (
+        <div className="bg-dark-50 border-2 border-dashed border-dark-200 rounded-xl p-8 text-center">
+          <Dumbbell className="w-12 h-12 text-dark-300 mx-auto mb-3" />
+          <p className="text-dark-500">{emptyTitle}</p>
+          <p className="text-sm text-dark-400 mt-1">{emptyHint}</p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {canReorder && (
+            <p className="text-xs text-dark-400">{t('personal.workouts.dragToReorderHint')}</p>
+          )}
+          {entries.map(({ exercise, index }, position) => (
+            <WorkoutExerciseEditorCard
+              key={`${index}-${exercise.name}-${position}`}
+              exercise={exercise}
+              index={index}
+              isExpanded={expandedExerciseIndex === index}
+              isConfirmingDelete={exerciseToDeleteIndex === index}
+              isDragging={draggingPos === position}
+              isDragOver={dragOverPos === position && draggingPos !== position}
+              showDragHandle={canReorder && expandedExerciseIndex !== index}
+              showSaveToLibrary={showSaveToLibrary}
+              onDragHandleStart={(event) => {
+                event.dataTransfer.effectAllowed = 'move';
+                event.dataTransfer.setData('text/plain', String(position));
+                setDraggingPos(position);
+              }}
+              onDragHandleEnd={resetDrag}
+              onDragOver={(event) => {
+                if (draggingPos === null) return;
+                event.preventDefault();
+                event.dataTransfer.dropEffect = 'move';
+                setDragOverPos(position);
+              }}
+              onDragLeave={() => {
+                if (dragOverPos === position) setDragOverPos(null);
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                handleDrop(position);
+              }}
+              onExpand={() => onExpand(index)}
+              onCollapse={onCollapse}
+              onConfirmDelete={() => onConfirmDelete(index)}
+              onCancelDelete={onCancelDelete}
+              onDelete={() => onDelete(index)}
+              onSaveToLibrary={onSaveToLibrary ? () => onSaveToLibrary(index) : undefined}
+              onUpdate={(field, value) => onUpdate(index, field, value)}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function WorkoutExerciseSectionsBlock({
+  sectionOrder,
+  onSectionOrderChange,
+  exercises,
+  expandedExerciseIndex,
+  exerciseToDeleteIndex,
+  onAdd,
+  onExpand,
+  onCollapse,
+  onConfirmDelete,
+  onCancelDelete,
+  onDelete,
+  onUpdate,
+  onReorderExercise,
+  strengthHeaderActions,
+}: {
+  sectionOrder: ExerciseCategory[];
+  onSectionOrderChange: (order: ExerciseCategory[]) => void;
+  exercises: Exercise[];
+  expandedExerciseIndex: number | null;
+  exerciseToDeleteIndex: number | null;
+  onAdd: (category: ExerciseCategory) => void;
+  onExpand: (index: number) => void;
+  onCollapse: () => void;
+  onConfirmDelete: (index: number) => void;
+  onCancelDelete: () => void;
+  onDelete: (index: number) => void;
+  onUpdate: (index: number, field: keyof Exercise, value: Exercise[keyof Exercise]) => void;
+  onReorderExercise: (category: ExerciseCategory, fromPos: number, toPos: number) => void;
+  strengthHeaderActions?: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const [draggingSectionPos, setDraggingSectionPos] = useState<number | null>(null);
+  const [dragOverSectionPos, setDragOverSectionPos] = useState<number | null>(null);
+  const canReorderSections = sectionOrder.length > 1;
+
+  const resetSectionDrag = () => {
+    setDraggingSectionPos(null);
+    setDragOverSectionPos(null);
+  };
+
+  const sectionProps = (category: ExerciseCategory) => {
+    if (category === 'STRETCHING') {
+      return {
+        title: t('personal.workouts.stretchingTitle'),
+        addLabel: t('personal.workouts.addStretching'),
+        emptyTitle: t('personal.workouts.noStretchingAdded'),
+        emptyHint: t('personal.workouts.noStretchingHint'),
+      };
+    }
+    if (category === 'AEROBIC') {
+      return {
+        title: t('personal.workouts.aerobicTitle'),
+        addLabel: t('personal.workouts.addAerobic'),
+        emptyTitle: t('personal.workouts.noAerobicAdded'),
+        emptyHint: t('personal.workouts.noAerobicHint'),
+      };
+    }
+    return {
+      title: t('personal.workouts.exercisesTitle'),
+      addLabel: t('personal.workouts.addExercise'),
+      emptyTitle: t('personal.workouts.noExercisesAdded'),
+      emptyHint: t('personal.workouts.noExercisesHint'),
+    };
+  };
+
+  return (
+    <div className="space-y-8">
+      {sectionOrder.map((category, position) => {
+        const props = sectionProps(category);
+        return (
+          <div
+            key={category}
+            className={`rounded-2xl transition-colors ${
+              dragOverSectionPos === position && draggingSectionPos !== position
+                ? 'bg-accent-50/50 ring-2 ring-accent-200'
+                : ''
+            } ${draggingSectionPos === position ? 'opacity-60' : ''}`}
+            onDragOver={(event) => {
+              if (draggingSectionPos === null) return;
+              event.preventDefault();
+              setDragOverSectionPos(position);
+            }}
+            onDragLeave={() => {
+              if (dragOverSectionPos === position) setDragOverSectionPos(null);
+            }}
+            onDrop={(event) => {
+              event.preventDefault();
+              if (draggingSectionPos !== null && draggingSectionPos !== position) {
+                onSectionOrderChange(reorderSectionOrder(sectionOrder, draggingSectionPos, position));
+              }
+              resetSectionDrag();
+            }}
+          >
+            {canReorderSections && (
+              <button
+                type="button"
+                draggable
+                onDragStart={(event) => {
+                  event.dataTransfer.effectAllowed = 'move';
+                  event.dataTransfer.setData('text/plain', category);
+                  setDraggingSectionPos(position);
+                }}
+                onDragEnd={resetSectionDrag}
+                className="mb-3 inline-flex items-center gap-1.5 rounded-md px-1 py-0.5 text-xs font-medium text-dark-500 hover:bg-dark-100 cursor-grab active:cursor-grabbing touch-none"
+                aria-label={t('personal.workouts.dragSection')}
+                title={t('personal.workouts.dragSection')}
+              >
+                <GripVertical className="w-4 h-4" />
+                {t('personal.workouts.dragSection')}
+              </button>
+            )}
+            <WorkoutExerciseCategorySection
+              title={props.title}
+              addLabel={props.addLabel}
+              emptyTitle={props.emptyTitle}
+              emptyHint={props.emptyHint}
+              entries={exercisesForCategory(exercises, category)}
+              expandedExerciseIndex={expandedExerciseIndex}
+              exerciseToDeleteIndex={exerciseToDeleteIndex}
+              headerActions={category === 'STRENGTH' ? strengthHeaderActions : undefined}
+              onAdd={() => onAdd(category)}
+              onExpand={onExpand}
+              onCollapse={onCollapse}
+              onConfirmDelete={onConfirmDelete}
+              onCancelDelete={onCancelDelete}
+              onDelete={onDelete}
+              onUpdate={onUpdate}
+              onReorder={(fromPos, toPos) => onReorderExercise(category, fromPos, toPos)}
+            />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function WorkoutExerciseEditorCard({
   exercise,
   index,
   isExpanded,
   isConfirmingDelete,
   showSaveToLibrary = false,
+  showDragHandle = false,
+  isDragging = false,
+  isDragOver = false,
+  onDragHandleStart,
+  onDragHandleEnd,
+  onDragOver,
+  onDragLeave,
+  onDrop,
   onExpand,
   onCollapse,
   onConfirmDelete,
@@ -2905,6 +3723,14 @@ function WorkoutExerciseEditorCard({
   isExpanded: boolean;
   isConfirmingDelete: boolean;
   showSaveToLibrary?: boolean;
+  showDragHandle?: boolean;
+  isDragging?: boolean;
+  isDragOver?: boolean;
+  onDragHandleStart?: (event: DragEvent) => void;
+  onDragHandleEnd?: () => void;
+  onDragOver?: (event: DragEvent) => void;
+  onDragLeave?: () => void;
+  onDrop?: (event: DragEvent) => void;
   onExpand: () => void;
   onCollapse: () => void;
   onConfirmDelete: () => void;
@@ -2920,7 +3746,10 @@ function WorkoutExerciseEditorCard({
     <div
       className={`rounded-xl border p-4 sm:p-5 transition-colors ${
         isExpanded ? 'bg-white border-accent-200 shadow-sm' : 'bg-dark-50 border-dark-200'
-      }`}
+      } ${isDragging ? 'opacity-50' : ''} ${isDragOver ? 'border-accent-400 ring-2 ring-accent-200' : ''}`}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
     >
       {isConfirmingDelete ? (
         <div className="py-1">
@@ -2946,6 +3775,19 @@ function WorkoutExerciseEditorCard({
         </div>
       ) : !isExpanded ? (
         <div className="flex items-start justify-between gap-3">
+          {showDragHandle && onDragHandleStart && (
+            <button
+              type="button"
+              draggable
+              onDragStart={onDragHandleStart}
+              onDragEnd={onDragHandleEnd}
+              className="mt-0.5 shrink-0 rounded-md p-1 text-dark-400 hover:bg-dark-100 hover:text-dark-600 cursor-grab active:cursor-grabbing touch-none"
+              aria-label={t('personal.workouts.dragToReorder')}
+              title={t('personal.workouts.dragToReorder')}
+            >
+              <GripVertical className="w-4 h-4" />
+            </button>
+          )}
           <button type="button" onClick={onExpand} className="min-w-0 flex-1 text-left">
             <p className="font-semibold text-dark-900 truncate">{displayName}</p>
             <p className="text-sm text-dark-500 mt-0.5">
@@ -2987,7 +3829,7 @@ function WorkoutExerciseEditorCard({
       ) : (
         <div className="space-y-4">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-sm font-semibold text-accent-700">{displayName}</p>
+            <p className="text-base font-semibold uppercase text-accent-700">{displayName}</p>
             <div className="flex gap-1.5 shrink-0">
               {showSaveToLibrary && onSaveToLibrary && (
                 <button
@@ -3156,6 +3998,7 @@ function AddWorkoutModal({
         .map((w) => w.dayOfWeek)
     : [];
   const [exercises, setExercises] = useState<Exercise[]>([]);
+  const [sectionOrder, setSectionOrder] = useState<ExerciseCategory[]>([...DEFAULT_WORKOUT_SECTION_ORDER]);
   const [expandedExerciseIndex, setExpandedExerciseIndex] = useState<number | null>(null);
   const [exerciseToDeleteIndex, setExerciseToDeleteIndex] = useState<number | null>(null);
   const [showExerciseLibrary, setShowExerciseLibrary] = useState(false);
@@ -3195,22 +4038,9 @@ function AddWorkoutModal({
   // eslint-disable-next-line react-hooks/exhaustive-deps -- só reagir à troca de aluno
   }, [formData.studentId]);
 
-  const addExercise = () => {
+  const addExercise = (category: ExerciseCategory = 'STRENGTH') => {
     const nextIndex = exercises.length;
-    setExercises([
-      ...exercises,
-      {
-        name: '',
-        sets: 3,
-        reps: '12',
-        rest: '60s',
-        weight: '',
-        notes: '',
-        videoUrl: '',
-        imageUrl: '',
-        order: nextIndex,
-      },
-    ]);
+    setExercises([...exercises, createDefaultExercise(category, nextIndex)]);
     setExpandedExerciseIndex(nextIndex);
   };
 
@@ -3236,6 +4066,7 @@ function AddWorkoutModal({
         videoUrl: exercise.videoUrl || '',
         imageUrl: exercise.imageUrl || '',
         order: prev.length,
+        category: 'STRENGTH',
       },
     ]);
     setExpandedExerciseIndex(nextIndex);
@@ -3256,6 +4087,12 @@ function AddWorkoutModal({
     setExercises(updated);
   };
 
+  const reorderExerciseInCategory = (category: ExerciseCategory, fromPos: number, toPos: number) => {
+    setExercises((prev) => reorderExercisesInCategory(prev, category, fromPos, toPos));
+    setExpandedExerciseIndex(null);
+    setExerciseToDeleteIndex(null);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
@@ -3264,7 +4101,7 @@ function AddWorkoutModal({
       return;
     }
 
-    if (exercises.length === 0) {
+    if (countExercisesForCategory(exercises, 'STRENGTH') === 0) {
       setError(t('errors.addOneExercise'));
       return;
     }
@@ -3280,7 +4117,8 @@ function AddWorkoutModal({
           name: formData.name,
           dayOfWeek: day,
           description: formData.description,
-          exercises: exercises.map((ex, index) => ({ ...ex, order: index })),
+          sectionOrder,
+          exercises: buildExercisesForSave(exercises, sectionOrder),
         })
       );
 
@@ -3411,57 +4249,31 @@ function AddWorkoutModal({
             />
           </div>
 
-          <div>
-            <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 mb-4">
-              <h4 className="text-lg font-display font-bold text-dark-900">
-                {t('personal.workouts.exercisesTitle')} ({exercises.length})
-              </h4>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowExerciseLibrary(true)}
-                  className="px-4 py-2 bg-indigo-50 text-indigo-700 font-semibold text-sm rounded-lg hover:bg-indigo-100 transition-colors inline-flex items-center gap-2"
-                >
-                  <Dumbbell className="w-4 h-4" />
-                  {t('personal.workouts.exerciseLibrary', { count: exerciseCatalog.length })}
-                </button>
-                <button
-                  type="button"
-                  onClick={addExercise}
-                  className="btn-primary text-sm inline-flex items-center gap-2"
-                >
-                  <Plus className="w-4 h-4" />
-                  {t('personal.workouts.newExercise')}
-                </button>
-              </div>
-            </div>
-
-            {exercises.length === 0 ? (
-              <div className="bg-dark-50 border-2 border-dashed border-dark-200 rounded-xl p-8 text-center">
-                <Dumbbell className="w-12 h-12 text-dark-300 mx-auto mb-3" />
-                <p className="text-dark-500">{t('personal.workouts.noExercisesAdded')}</p>
-                <p className="text-sm text-dark-400 mt-1">{t('personal.workouts.noExercisesHint')}</p>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {exercises.map((exercise, index) => (
-                  <WorkoutExerciseEditorCard
-                    key={index}
-                    exercise={exercise}
-                    index={index}
-                    isExpanded={expandedExerciseIndex === index}
-                    isConfirmingDelete={exerciseToDeleteIndex === index}
-                    onExpand={() => setExpandedExerciseIndex(index)}
-                    onCollapse={() => setExpandedExerciseIndex(null)}
-                    onConfirmDelete={() => setExerciseToDeleteIndex(index)}
-                    onCancelDelete={() => setExerciseToDeleteIndex(null)}
-                    onDelete={() => removeExercise(index)}
-                    onUpdate={(field, value) => updateExercise(index, field, value)}
-                  />
-                ))}
-              </div>
-            )}
-          </div>
+          <WorkoutExerciseSectionsBlock
+            sectionOrder={sectionOrder}
+            onSectionOrderChange={setSectionOrder}
+            exercises={exercises}
+            expandedExerciseIndex={expandedExerciseIndex}
+            exerciseToDeleteIndex={exerciseToDeleteIndex}
+            onAdd={addExercise}
+            onExpand={setExpandedExerciseIndex}
+            onCollapse={() => setExpandedExerciseIndex(null)}
+            onConfirmDelete={setExerciseToDeleteIndex}
+            onCancelDelete={() => setExerciseToDeleteIndex(null)}
+            onDelete={removeExercise}
+            onUpdate={updateExercise}
+            onReorderExercise={reorderExerciseInCategory}
+            strengthHeaderActions={
+              <button
+                type="button"
+                onClick={() => setShowExerciseLibrary(true)}
+                className="px-4 py-2 bg-indigo-50 text-indigo-700 font-semibold text-sm rounded-lg hover:bg-indigo-100 transition-colors inline-flex items-center gap-2"
+              >
+                <Dumbbell className="w-4 h-4" />
+                {t('personal.workouts.exerciseLibrary', { count: exerciseCatalog.length })}
+              </button>
+            }
+          />
 
             <div className="flex flex-col-reverse sm:flex-row gap-3 pt-4 border-t border-dark-100">
             <button
@@ -3473,7 +4285,11 @@ function AddWorkoutModal({
             </button>
             <button
               type="submit"
-              disabled={loading || exercises.length === 0 || formData.daysOfWeek.length === 0}
+              disabled={
+                loading ||
+                countExercisesForCategory(exercises, 'STRENGTH') === 0 ||
+                formData.daysOfWeek.length === 0
+              }
               className="flex-1 btn-primary disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {loading
@@ -3631,27 +4447,18 @@ function EditWorkoutModal({
       videoUrl: ex.videoUrl || '',
       imageUrl: ex.imageUrl || '',
       order: ex.order,
+      category: exerciseCategoryOf(ex as Exercise),
     })) || []
+  );
+  const [sectionOrder, setSectionOrder] = useState<ExerciseCategory[]>(
+    normalizeSectionOrder(workout.sectionOrder)
   );
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const addExercise = () => {
+  const addExercise = (category: ExerciseCategory = 'STRENGTH') => {
     const nextIndex = exercises.length;
-    setExercises([
-      ...exercises,
-      {
-        name: '',
-        sets: 3,
-        reps: '12',
-        rest: '60s',
-        weight: '',
-        notes: '',
-        videoUrl: '',
-        imageUrl: '',
-        order: nextIndex,
-      },
-    ]);
+    setExercises([...exercises, createDefaultExercise(category, nextIndex)]);
     setExpandedExerciseIndex(nextIndex);
   };
 
@@ -3668,6 +4475,12 @@ function EditWorkoutModal({
     setExercises(updated);
   };
 
+  const reorderExerciseInCategory = (category: ExerciseCategory, fromPos: number, toPos: number) => {
+    setExercises((prev) => reorderExercisesInCategory(prev, category, fromPos, toPos));
+    setExpandedExerciseIndex(null);
+    setExerciseToDeleteIndex(null);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
@@ -3676,7 +4489,7 @@ function EditWorkoutModal({
       return;
     }
 
-    if (exercises.length === 0) {
+    if (countExercisesForCategory(exercises, 'STRENGTH') === 0) {
       setError(t('errors.addOneExercise'));
       return;
     }
@@ -3687,7 +4500,8 @@ function EditWorkoutModal({
     try {
       await api.put(`/workouts/${workout.id}`, {
         ...formData,
-        exercises: exercises.map((ex, index) => ({ ...ex, order: index })),
+        sectionOrder,
+        exercises: buildExercisesForSave(exercises, sectionOrder),
       });
       onSuccess();
     } catch (err: any) {
@@ -3783,47 +4597,21 @@ function EditWorkoutModal({
             />
           </div>
 
-          <div>
-            <div className="flex justify-between items-center mb-4">
-              <h4 className="text-lg font-display font-bold text-dark-900">
-                {t('personal.workouts.exercisesTitle')} ({exercises.length})
-              </h4>
-              <button
-                type="button"
-                onClick={addExercise}
-                className="btn-primary text-sm inline-flex items-center gap-2"
-              >
-                <Plus className="w-4 h-4" />
-                {t('personal.workouts.addExercise')}
-              </button>
-            </div>
-
-            {exercises.length === 0 ? (
-              <div className="bg-dark-50 border-2 border-dashed border-dark-200 rounded-xl p-8 text-center">
-                <Dumbbell className="w-12 h-12 text-dark-300 mx-auto mb-3" />
-                <p className="text-dark-500">{t('personal.workouts.noExercisesAdded')}</p>
-                <p className="text-sm text-dark-400 mt-1">{t('personal.workouts.noExercisesHint')}</p>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {exercises.map((exercise, index) => (
-                  <WorkoutExerciseEditorCard
-                    key={index}
-                    exercise={exercise}
-                    index={index}
-                    isExpanded={expandedExerciseIndex === index}
-                    isConfirmingDelete={exerciseToDeleteIndex === index}
-                    onExpand={() => setExpandedExerciseIndex(index)}
-                    onCollapse={() => setExpandedExerciseIndex(null)}
-                    onConfirmDelete={() => setExerciseToDeleteIndex(index)}
-                    onCancelDelete={() => setExerciseToDeleteIndex(null)}
-                    onDelete={() => removeExercise(index)}
-                    onUpdate={(field, value) => updateExercise(index, field, value)}
-                  />
-                ))}
-              </div>
-            )}
-          </div>
+          <WorkoutExerciseSectionsBlock
+            sectionOrder={sectionOrder}
+            onSectionOrderChange={setSectionOrder}
+            exercises={exercises}
+            expandedExerciseIndex={expandedExerciseIndex}
+            exerciseToDeleteIndex={exerciseToDeleteIndex}
+            onAdd={addExercise}
+            onExpand={setExpandedExerciseIndex}
+            onCollapse={() => setExpandedExerciseIndex(null)}
+            onConfirmDelete={setExerciseToDeleteIndex}
+            onCancelDelete={() => setExerciseToDeleteIndex(null)}
+            onDelete={removeExercise}
+            onUpdate={updateExercise}
+            onReorderExercise={reorderExerciseInCategory}
+          />
 
           <div className="flex flex-col-reverse sm:flex-row gap-3 pt-4 border-t border-dark-100">
             <button
@@ -3835,7 +4623,11 @@ function EditWorkoutModal({
             </button>
             <button
               type="submit"
-              disabled={loading || exercises.length === 0 || !formData.dayOfWeek}
+              disabled={
+                loading ||
+                countExercisesForCategory(exercises, 'STRENGTH') === 0 ||
+                !formData.dayOfWeek
+              }
               className="flex-1 btn-primary disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {loading ? t('common.saving') : t('common.saveChanges')}

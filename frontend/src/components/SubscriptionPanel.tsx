@@ -174,16 +174,12 @@ export function SubscriptionPanel({ isPro, onProActivated }: Props) {
             </h5>
             <p className="text-sm text-dark-500 mt-1">{t('subscription.proSubtitle')}</p>
           </div>
-          <span className="text-xs font-medium text-accent-700 bg-accent-100 px-2 py-1 rounded-full">
-            {t(storePlatformKey('subscription.storeBadge'))}
-          </span>
         </div>
         <div className="rounded-lg bg-white/80 border border-accent-100 p-3 mb-4 text-sm text-dark-700 space-y-1">
           <p>
             <strong>{t('subscription.productName')}</strong>
           </p>
           <p>{t('subscription.autoRenew')}</p>
-          <p className="text-dark-500 text-xs">{t(storePlatformKey('subscription.priceNote'))}</p>
         </div>
         <ul className="space-y-1.5 text-sm text-dark-600 mb-4">
           <li className="flex items-center gap-2">

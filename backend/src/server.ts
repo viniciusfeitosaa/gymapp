@@ -14,6 +14,7 @@ import { personalRoutes } from './routes/personal.routes';
 import { webhooksRoutes } from './routes/webhooks.routes';
 import { deviceRoutes } from './routes/device.routes';
 import { notificationRoutes } from './routes/notification.routes';
+import { startWorkoutProgramExpiryScheduler } from './services/workoutProgram.service';
 
 // Carregar variáveis de ambiente ANTES de qualquer outra coisa
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
@@ -128,4 +129,5 @@ app.use((err: any, req: express.Request, res: express.Response, next: express.Ne
 app.listen(PORT, () => {
   console.log(`🚀 Server is running on http://localhost:${PORT}`);
   console.log(`📊 Environment: ${process.env.NODE_ENV}`);
+  startWorkoutProgramExpiryScheduler();
 });

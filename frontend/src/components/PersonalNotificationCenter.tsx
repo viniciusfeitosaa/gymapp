@@ -113,6 +113,18 @@ export function PersonalNotificationCenter({
 
     if (notification.type === 'WORKOUT_COMPLETED') {
       navigate('/personal/home');
+      return;
+    }
+
+    if (notification.type === 'WORKOUT_PROGRAM_EXPIRED') {
+      const studentId =
+        typeof notification.data?.studentId === 'string' ? notification.data.studentId : undefined;
+      navigate('/personal/treinos', studentId ? { state: { studentId } } : undefined);
+      return;
+    }
+
+    if (notification.type === 'STUDENT_MEDICAL_UPDATE') {
+      navigate('/personal/alunos');
     }
   };
 

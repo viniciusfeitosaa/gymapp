@@ -124,7 +124,6 @@ export function PersonalLogoUpload({ user, onUpdated }: Props) {
               {t('personal.logo.removeLogo')}
             </button>
           )}
-          <p className="text-xs text-dark-400">{t('personal.logo.iosHint')}</p>
           {error && <p className="text-sm text-red-600">{error}</p>}
         </div>
       </div>

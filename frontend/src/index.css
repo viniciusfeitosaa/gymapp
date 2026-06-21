@@ -98,7 +98,7 @@
   }
 
   .modal-panel-header {
-    @apply flex-shrink-0 flex justify-between items-start gap-3 px-4 pt-4 pb-3 sm:px-6 sm:pt-6 sm:pb-4 md:px-8 border-b border-dark-100;
+    @apply flex-shrink-0 flex justify-between items-center gap-3 px-4 pt-4 pb-3 sm:px-6 sm:pt-6 sm:pb-4 md:px-8 border-b border-dark-100;
   }
 
   .modal-panel-body {
@@ -124,7 +124,495 @@
   }
 
   .student-form-section__title {
-    @apply text-xs font-bold uppercase tracking-[0.12em] text-dark-500 border-b border-dark-200/80 pb-2 mb-4;
+    @apply text-xs font-bold uppercase tracking-[0.12em] text-accent-600 border-b border-accent-200/70 pb-2 mb-4;
+  }
+
+  .profile-account__header {
+    @apply flex items-start justify-between gap-3 mb-5;
+  }
+
+  .profile-account__section {
+    @apply rounded-xl border border-dark-100 bg-gradient-to-br from-white to-dark-50/40 p-4 md:p-5;
+  }
+
+  .profile-account__section + .profile-account__section {
+    @apply mt-4;
+  }
+
+  .profile-account__section-title {
+    @apply flex items-center gap-2 text-xs font-bold uppercase tracking-[0.1em] text-dark-600 mb-4;
+  }
+
+  .profile-account__section-icon {
+    @apply flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent-100 text-accent-600;
+  }
+
+  .profile-account__field-grid {
+    @apply grid grid-cols-1 gap-4 sm:grid-cols-2;
+  }
+
+  .profile-account__field-grid > .profile-account__field--full {
+    @apply sm:col-span-2;
+  }
+
+  .profile-account__label {
+    @apply mb-1.5 block text-xs font-semibold uppercase tracking-wide text-dark-500;
+  }
+
+  .profile-account__readonly {
+    @apply input-modern flex items-center gap-2 !cursor-default border border-dashed border-dark-200 bg-dark-50/80 !text-dark-600;
+  }
+
+  .profile-account__readonly-badge {
+    @apply ml-auto inline-flex items-center gap-1 rounded-md bg-dark-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-dark-500;
+  }
+
+  .profile-account__readonly-badge--icon {
+    @apply rounded-lg p-1.5 text-dark-400;
+  }
+
+  .medical-dropzone-stack {
+    @apply space-y-3;
+  }
+
+  .medical-dropzone__current {
+    @apply flex min-w-0 flex-1 items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 transition-colors hover:border-emerald-300 hover:bg-emerald-50;
+  }
+
+  .medical-dropzone__current-row {
+    @apply flex items-stretch gap-2;
+  }
+
+  .medical-dropzone__delete {
+    @apply flex shrink-0 items-center justify-center rounded-xl border border-red-200 bg-white px-3 text-red-600 transition-colors hover:bg-red-50 disabled:opacity-60;
+  }
+
+  .medical-dropzone--locked {
+    @apply border-solid border-dark-200 bg-dark-50/50;
+  }
+
+  .medical-dropzone__current-icon {
+    @apply flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700;
+  }
+
+  .medical-dropzone {
+    @apply relative overflow-hidden rounded-xl border-2 border-dashed border-dark-200 bg-gradient-to-br from-white via-accent-50/20 to-dark-50/50 transition-all duration-200;
+  }
+
+  .medical-dropzone--active {
+    @apply border-accent-400 bg-accent-50/50 shadow-[0_0_0_4px_rgba(249,115,22,0.12)] scale-[1.01];
+  }
+
+  .medical-dropzone--filled {
+    @apply border-solid border-accent-200 bg-white;
+  }
+
+  .medical-dropzone__target {
+    @apply flex flex-col items-center gap-2 px-3 py-3.5 text-center sm:px-4 sm:py-4;
+  }
+
+  .medical-dropzone__target:focus-visible {
+    @apply outline-none;
+  }
+
+  .medical-dropzone:hover:not(.medical-dropzone--active) {
+    @apply border-accent-300 bg-accent-50/30;
+  }
+
+  .medical-dropzone__icon-ring {
+    @apply flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-accent-500 to-accent-600 text-white shadow-soft;
+  }
+
+  .medical-dropzone--active .medical-dropzone__icon-ring {
+    @apply scale-105 shadow-medium;
+  }
+
+  .medical-dropzone__copy {
+    @apply flex max-w-xs flex-col gap-0.5;
+  }
+
+  .medical-dropzone__title {
+    @apply text-xs font-display font-bold text-dark-900 sm:text-sm;
+  }
+
+  .medical-dropzone__subtitle {
+    @apply text-[11px] text-dark-500 sm:text-xs;
+  }
+
+  .medical-dropzone__meta {
+    @apply flex flex-wrap items-center justify-center gap-1.5;
+  }
+
+  .medical-dropzone__formats {
+    @apply flex flex-wrap items-center justify-center gap-1.5;
+  }
+
+  .medical-dropzone__format {
+    @apply rounded-md border border-dark-200 bg-white/90 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-dark-500;
+  }
+
+  .medical-dropzone__limit {
+    @apply text-[11px] font-semibold text-dark-400;
+  }
+
+  .medical-dropzone__choose-btn {
+    @apply mt-1 inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-br from-accent-500 to-accent-600 px-3 py-2 text-xs font-semibold text-white shadow-soft transition-opacity hover:opacity-95;
+  }
+
+  .medical-dropzone__filled {
+    @apply flex flex-col gap-3 p-4;
+  }
+
+  .medical-dropzone__file-card {
+    @apply flex items-center gap-3 rounded-xl border border-accent-200 bg-accent-50/40 px-3 py-3;
+  }
+
+  .medical-dropzone__file-icon {
+    @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-accent-600 shadow-soft ring-1 ring-accent-100;
+  }
+
+  .medical-dropzone__clear {
+    @apply flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-dark-200 bg-white text-dark-500 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-600;
+  }
+
+  .medical-dropzone__secondary-action {
+    @apply w-full rounded-xl border border-dark-200 bg-white px-4 py-2.5 text-sm font-semibold text-dark-800 transition-colors hover:border-accent-300 hover:bg-accent-50/40;
+  }
+
+  .profile-account__summary-group {
+    @apply space-y-3;
+  }
+
+  .profile-account__summary-row {
+    @apply flex gap-3 rounded-lg border border-transparent px-1 py-2 transition-colors hover:border-dark-100 hover:bg-white/60;
+  }
+
+  .profile-account__summary-icon {
+    @apply mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-accent-600 shadow-soft ring-1 ring-dark-100;
+  }
+
+  .profile-account__summary-label {
+    @apply text-[11px] font-bold uppercase tracking-wide text-dark-400;
+  }
+
+  .profile-account__summary-value {
+    @apply mt-0.5 text-sm font-semibold text-dark-900 break-words;
+  }
+
+  .profile-account__summary-empty {
+    @apply mt-0.5 text-sm text-dark-400 italic;
+  }
+
+  .profile-account__actions {
+    @apply mt-6 flex flex-col-reverse gap-2 border-t border-dark-100 pt-5 sm:flex-row sm:items-center sm:justify-end;
+  }
+
+  .profile-account__actions button {
+    @apply sm:min-w-[7.5rem];
+  }
+
+  .workout-week-list__head {
+    @apply mb-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between;
+  }
+
+  .workout-week-list__meter {
+    @apply flex min-w-0 flex-col gap-2 sm:w-56;
+  }
+
+  .workout-week-list__meter-track {
+    @apply h-1.5 overflow-hidden rounded-full bg-dark-100;
+  }
+
+  .workout-week-list__meter-fill {
+    @apply h-full rounded-full bg-gradient-accent transition-[width] duration-500 ease-out;
+  }
+
+  .workout-week-list__meter-label {
+    @apply text-[11px] font-semibold uppercase tracking-wide text-dark-500;
+  }
+
+  .workout-week-list {
+    @apply grid grid-cols-3 gap-1.5 md:gap-2;
+  }
+
+  .workout-week-list__item {
+    @apply min-w-0;
+    animation: week-list-enter 0.45s ease backwards;
+  }
+
+  .workout-week-list__item:nth-child(1) { animation-delay: 0ms; }
+  .workout-week-list__item:nth-child(2) { animation-delay: 35ms; }
+  .workout-week-list__item:nth-child(3) { animation-delay: 70ms; }
+  .workout-week-list__item:nth-child(4) { animation-delay: 105ms; }
+  .workout-week-list__item:nth-child(5) { animation-delay: 140ms; }
+  .workout-week-list__item:nth-child(6) { animation-delay: 175ms; }
+  .workout-week-list__item:nth-child(7) { animation-delay: 210ms; }
+
+  .workout-week-list__cell {
+    @apply relative flex h-full min-h-[5.25rem] w-full flex-col items-center justify-center rounded-xl border-2 px-1.5 py-2 text-center transition-all duration-200;
+  }
+
+  .workout-week-list__cell:focus-visible {
+    @apply outline-none ring-2 ring-accent-400 ring-offset-2;
+  }
+
+  .workout-week-list__cell--configured {
+    @apply border-accent-200 bg-accent-50/50 hover:border-accent-300 hover:bg-accent-50;
+  }
+
+  .workout-week-list__cell--completed:not(.workout-week-list__cell--selected) {
+    @apply border-emerald-300 bg-emerald-50/80 hover:border-emerald-400 hover:bg-emerald-50;
+  }
+
+  .workout-week-list__cell--empty {
+    @apply border-dashed border-dark-200 bg-dark-50/60 hover:border-dark-300 hover:bg-dark-50;
+  }
+
+  .workout-week-list__cell--selected {
+    @apply border-accent-500 bg-gradient-accent text-white shadow-soft hover:border-accent-500;
+  }
+
+  .workout-week-list__cell--today:not(.workout-week-list__cell--selected) {
+    @apply ring-2 ring-dark-900/10 ring-offset-1;
+  }
+
+  .workout-week-list__today {
+    @apply absolute left-1.5 top-1.5 rounded bg-white px-1 py-0.5 text-[7px] font-bold uppercase tracking-wide text-dark-900 ring-1 ring-dark-900/15;
+  }
+
+  .workout-week-list__cell--selected .workout-week-list__today {
+    @apply bg-dark-900 text-white ring-white/30;
+  }
+
+  .workout-week-list__tile {
+    @apply flex h-8 w-8 items-center justify-center rounded-lg bg-white/80 text-xs font-display font-bold text-dark-800 ring-1 ring-dark-100;
+  }
+
+  .workout-week-list__cell--configured .workout-week-list__tile {
+    @apply bg-white text-accent-800 ring-accent-200/70;
+  }
+
+  .workout-week-list__cell--completed:not(.workout-week-list__cell--selected) .workout-week-list__tile {
+    @apply bg-white text-emerald-800 ring-emerald-200/70;
+  }
+
+  .workout-week-list__cell--selected .workout-week-list__tile {
+    @apply bg-white/15 text-white ring-white/25;
+  }
+
+  .workout-week-list__meta {
+    @apply mt-1 line-clamp-2 w-full text-xs font-medium leading-snug text-dark-500 md:text-[13px];
+  }
+
+  .workout-week-list__cell--configured:not(.workout-week-list__cell--selected) .workout-week-list__meta {
+    @apply text-dark-700;
+  }
+
+  .workout-week-list__cell--completed:not(.workout-week-list__cell--selected) .workout-week-list__meta {
+    @apply text-emerald-700;
+  }
+
+  .workout-week-list__cell--empty:not(.workout-week-list__cell--selected) .workout-week-list__meta {
+    @apply italic text-dark-400;
+  }
+
+  .workout-week-list__cell--selected .workout-week-list__meta {
+    @apply text-white/90;
+  }
+
+  .treinos-student-card {
+    @apply overflow-hidden p-0;
+  }
+
+  .treinos-student-card__hero {
+    @apply flex items-center gap-3 border-b border-dark-100 bg-gradient-to-br from-accent-50/50 via-white to-white p-4 md:gap-4 md:p-5;
+  }
+
+  .treinos-student-card__avatar {
+    @apply flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-accent text-lg font-display font-bold text-white shadow-medium;
+  }
+
+  .treinos-student-card__hero-body {
+    @apply min-w-0 flex-1;
+  }
+
+  .treinos-student-card__eyebrow {
+    @apply mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-dark-500;
+  }
+
+  .treinos-student-card__context {
+    @apply grid divide-y divide-dark-100 md:grid-cols-2 md:divide-x md:divide-y-0;
+  }
+
+  .treinos-student-card__panel {
+    @apply p-4 md:p-5;
+  }
+
+  .treinos-student-card__panel-title {
+    @apply text-[10px] font-bold uppercase tracking-[0.14em] text-dark-500;
+  }
+
+  .treinos-student-card__panel-icon {
+    @apply flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent-100 text-accent-600;
+  }
+
+  .personal-home {
+    @apply space-y-4 md:space-y-5;
+  }
+
+  .personal-home-hero {
+    @apply relative overflow-hidden rounded-[1.75rem] bg-[#070b14] p-5 text-white shadow-strong md:p-6;
+  }
+
+  .personal-home-hero__mesh {
+    @apply pointer-events-none absolute inset-0 opacity-90;
+    background:
+      radial-gradient(circle at 85% 0%, rgba(249, 115, 22, 0.38), transparent 42%),
+      radial-gradient(circle at 10% 100%, rgba(14, 165, 233, 0.18), transparent 38%);
+  }
+
+  .personal-home-hero__grid {
+    @apply pointer-events-none absolute inset-0 opacity-[0.07];
+    background-image:
+      linear-gradient(rgba(255, 255, 255, 0.9) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.9) 1px, transparent 1px);
+    background-size: 22px 22px;
+  }
+
+  .personal-home-hero__content {
+    @apply relative z-[1];
+  }
+
+  .personal-home-hero__eyebrow {
+    @apply text-[10px] font-bold uppercase tracking-[0.2em] text-orange-300/90;
+  }
+
+  .personal-home-hero__title {
+    @apply mt-2 font-display text-xl font-bold leading-tight md:text-2xl;
+  }
+
+  .personal-home-hero__subtitle {
+    @apply mt-1.5 text-sm text-slate-400;
+  }
+
+  .personal-home-metrics {
+    @apply mt-5 grid grid-cols-3 gap-2 md:gap-3;
+  }
+
+  .personal-home-metric {
+    @apply rounded-2xl border border-white/10 bg-white/[0.06] p-3 backdrop-blur-md transition-colors hover:bg-white/[0.09];
+  }
+
+  .personal-home-metric__value {
+    @apply font-display text-xl font-bold leading-none tabular-nums md:text-2xl;
+  }
+
+  .personal-home-metric__label {
+    @apply mt-1.5 text-[9px] font-semibold uppercase tracking-wide text-slate-400 md:text-[10px];
+  }
+
+  .personal-home-metric__icon {
+    @apply mb-2 flex h-7 w-7 items-center justify-center rounded-lg bg-orange-500/20 text-orange-300;
+  }
+
+  .personal-home-bento {
+    @apply grid grid-cols-1 gap-4 lg:grid-cols-12 lg:gap-5;
+  }
+
+  .personal-home-panel {
+    @apply overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-soft;
+  }
+
+  .personal-home-panel__head {
+    @apply flex items-center justify-between gap-3 border-b border-slate-200/70 bg-gradient-to-r from-slate-300 via-slate-100 to-slate-50 px-4 py-3.5 md:px-5;
+  }
+
+  .personal-home-panel__title {
+    font-family: 'Space Grotesk', system-ui, sans-serif;
+    @apply text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-900 md:text-xs;
+  }
+
+  .personal-home-panel__desc {
+    @apply mt-0.5 text-[11px] text-slate-500 md:text-xs;
+  }
+
+  .personal-home-panel__badge {
+    @apply shrink-0 rounded-full bg-slate-900 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-white;
+  }
+
+  .personal-home-panel__top-badge {
+    @apply inline-flex shrink-0 items-center gap-1.5 rounded-full bg-orange-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-orange-600;
+  }
+
+  .personal-home-panel__body {
+    @apply p-4 md:p-5;
+  }
+
+  .personal-home-row {
+    @apply flex items-center gap-3 rounded-xl border border-slate-100 bg-slate-50/50 px-3 py-2.5 transition-colors hover:border-orange-200/60 hover:bg-orange-50/30;
+  }
+
+  .personal-home-row__avatar {
+    @apply flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-xs font-bold text-white;
+  }
+
+  .personal-home-row__status {
+    @apply rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide;
+  }
+
+  .personal-home-row__status--done {
+    @apply bg-emerald-100 text-emerald-700;
+  }
+
+  .personal-home-row__status--pending {
+    @apply bg-amber-100 text-amber-800;
+  }
+
+  .personal-home-rank {
+    @apply flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gradient-accent text-xs font-bold text-white shadow-soft;
+  }
+
+  .personal-home-rank-bar {
+    @apply mt-1 h-1 overflow-hidden rounded-full bg-slate-200;
+  }
+
+  .personal-home-rank-bar__fill {
+    @apply h-full rounded-full bg-gradient-accent transition-[width] duration-700 ease-out;
+  }
+
+  .personal-home-feed-item {
+    @apply flex gap-3 py-2;
+  }
+
+  .personal-home-feed-item__rail {
+    @apply relative flex w-3 shrink-0 justify-center;
+  }
+
+  .personal-home-feed-item__line {
+    @apply absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 rounded-full bg-orange-400/80;
+  }
+
+  .personal-home-feed-item__dot {
+    @apply relative z-[1] mt-3 box-border h-2.5 w-2.5 shrink-0 rounded-full border-2 border-white bg-orange-500;
+  }
+
+  .personal-home-empty {
+    @apply rounded-xl border border-dashed border-slate-200 bg-slate-50/80 px-4 py-8 text-center text-sm text-slate-500;
+  }
+
+  .personal-home-cta {
+    @apply inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/10 px-2 py-1.5 text-[11px] font-semibold text-white transition-colors hover:bg-white/15;
+  }
+
+  @keyframes week-list-enter {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
   }
 
   .card-modern {
@@ -347,5 +835,81 @@
     50% {
       transform: translate(8px, -6px);
     }
+  }
+
+  .focus-mode-section-group {
+    @apply space-y-3;
+  }
+
+  .focus-mode-section-group__list {
+    @apply pl-1;
+  }
+
+  .focus-mode-topic {
+    --focus-topic-accent: #fb923c;
+    --focus-topic-glow: rgba(251, 146, 60, 0.22);
+    --focus-topic-surface: rgba(251, 146, 60, 0.08);
+    @apply sticky top-0 z-10 relative flex items-center gap-2.5 overflow-hidden rounded-2xl border border-white/10 px-3 py-3 backdrop-blur-md md:gap-3 md:px-3.5;
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.07) 0%, rgba(15, 23, 42, 0.55) 52%, rgba(15, 23, 42, 0.72) 100%);
+    box-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.06) inset,
+      0 8px 28px -14px rgba(0, 0, 0, 0.65);
+  }
+
+  .focus-mode-topic::before {
+    content: '';
+    @apply pointer-events-none absolute left-0 top-2 bottom-2 w-[3px] rounded-full;
+    background: linear-gradient(180deg, var(--focus-topic-accent), transparent);
+    box-shadow: 0 0 14px var(--focus-topic-glow);
+  }
+
+  .focus-mode-topic__glow {
+    @apply pointer-events-none absolute -right-8 -top-10 h-24 w-24 rounded-full blur-2xl;
+    background: var(--focus-topic-glow);
+  }
+
+  .focus-mode-topic__icon {
+    @apply relative z-[1] flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-white/90;
+    background: rgba(255, 255, 255, 0.06);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08) inset;
+    color: var(--focus-topic-accent);
+  }
+
+  .focus-mode-topic__body {
+    @apply relative z-[1] min-w-0 flex-1;
+  }
+
+  .focus-mode-topic__label {
+    font-family: 'Space Grotesk', system-ui, sans-serif;
+    @apply truncate text-[13px] font-semibold uppercase tracking-[0.12em] text-white md:text-sm;
+  }
+
+  .focus-mode-topic__rule {
+    @apply mt-1.5 block h-px w-12 max-w-[40%] rounded-full opacity-80;
+    background: linear-gradient(90deg, var(--focus-topic-accent), transparent);
+  }
+
+  .focus-mode-topic__count {
+    @apply relative z-[1] shrink-0 rounded-full px-2.5 py-1 text-[9px] font-bold uppercase tracking-[0.1em] text-white/75 md:text-[10px];
+    background: rgba(255, 255, 255, 0.06);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08) inset;
+  }
+
+  .focus-mode-topic--stretching {
+    --focus-topic-accent: #34d399;
+    --focus-topic-glow: rgba(52, 211, 153, 0.24);
+    --focus-topic-surface: rgba(52, 211, 153, 0.12);
+  }
+
+  .focus-mode-topic--aerobic {
+    --focus-topic-accent: #38bdf8;
+    --focus-topic-glow: rgba(56, 189, 248, 0.24);
+    --focus-topic-surface: rgba(56, 189, 248, 0.12);
+  }
+
+  .focus-mode-topic--strength {
+    --focus-topic-accent: #fb923c;
+    --focus-topic-glow: rgba(251, 146, 60, 0.28);
+    --focus-topic-surface: rgba(251, 146, 60, 0.12);
   }
 }

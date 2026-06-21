@@ -107,7 +107,6 @@ export function ExerciseImageUpload({ imageUrl, onChange }: Props) {
               {t('personal.exercise.removeImage')}
             </button>
           )}
-          <p className="text-xs text-dark-500">{t('personal.exercise.imageHint')}</p>
           {error && <p className="text-sm text-red-600">{error}</p>}
         </div>
       </div>

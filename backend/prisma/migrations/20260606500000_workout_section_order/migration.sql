@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE "workouts" ADD COLUMN "sectionOrder" TEXT[] DEFAULT ARRAY['STRETCHING', 'AEROBIC', 'STRENGTH']::TEXT[];

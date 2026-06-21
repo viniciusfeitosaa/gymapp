@@ -9,6 +9,14 @@ export function NotificationRouter() {
     setNotificationNavigationHandler((payload) => {
       if (payload.type === 'WORKOUT_COMPLETED') {
         navigate('/personal/home');
+        return;
+      }
+
+      if (payload.type === 'WORKOUT_PROGRAM_EXPIRED') {
+        navigate(
+          '/personal/treinos',
+          payload.studentId ? { state: { studentId: payload.studentId } } : undefined
+        );
       }
     });
 

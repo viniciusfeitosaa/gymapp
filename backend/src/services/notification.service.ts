@@ -4,6 +4,8 @@ import { sendPushToTokens } from './push.service';
 
 export const NOTIFICATION_TYPES = {
   WORKOUT_COMPLETED: 'WORKOUT_COMPLETED',
+  WORKOUT_PROGRAM_EXPIRED: 'WORKOUT_PROGRAM_EXPIRED',
+  STUDENT_MEDICAL_UPDATE: 'STUDENT_MEDICAL_UPDATE',
 } as const;
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[keyof typeof NOTIFICATION_TYPES];
@@ -108,5 +110,75 @@ export async function notifyWorkoutCompleted(params: {
 export function notifyWorkoutCompletedAsync(params: Parameters<typeof notifyWorkoutCompleted>[0]) {
   void notifyWorkoutCompleted(params).catch((error) => {
     console.error('[Notification] notifyWorkoutCompleted failed:', error);
+  });
+}
+
+export async function notifyWorkoutProgramExpired(params: {
+  personalId: string;
+  studentId: string;
+  studentName: string;
+  endDateLabel: string;
+}) {
+  const title = 'Programa de treino encerrado';
+  const body = `${params.studentName} — ajuste pendente (fim em ${params.endDateLabel})`;
+
+  return createAndSend({
+    recipientId: params.personalId,
+    recipientType: 'personal',
+    type: NOTIFICATION_TYPES.WORKOUT_PROGRAM_EXPIRED,
+    title,
+    body,
+    data: {
+      studentId: params.studentId,
+      studentName: params.studentName,
+      endDateLabel: params.endDateLabel,
+    },
+  });
+}
+
+export function notifyWorkoutProgramExpiredAsync(
+  params: Parameters<typeof notifyWorkoutProgramExpired>[0]
+) {
+  void notifyWorkoutProgramExpired(params).catch((error) => {
+    console.error('[Notification] notifyWorkoutProgramExpired failed:', error);
+  });
+}
+
+export async function notifyStudentMedicalUpdate(params: {
+  personalId: string;
+  studentId: string;
+  studentName: string;
+  hasReport: boolean;
+  conditionNote?: string | null;
+}) {
+  const title = 'Condição médica do aluno';
+  const notePreview = params.conditionNote?.trim();
+  const body = params.hasReport
+    ? notePreview
+      ? `${params.studentName} enviou um laudo: ${notePreview.slice(0, 120)}${notePreview.length > 120 ? '…' : ''}`
+      : `${params.studentName} enviou um laudo médico. Revise para adaptar o treino.`
+    : notePreview
+      ? `${params.studentName} informou: ${notePreview.slice(0, 140)}${notePreview.length > 140 ? '…' : ''}`
+      : `${params.studentName} atualizou informações médicas.`;
+
+  return createAndSend({
+    recipientId: params.personalId,
+    recipientType: 'personal',
+    type: NOTIFICATION_TYPES.STUDENT_MEDICAL_UPDATE,
+    title,
+    body,
+    data: {
+      studentId: params.studentId,
+      studentName: params.studentName,
+      hasReport: params.hasReport,
+    },
+  });
+}
+
+export function notifyStudentMedicalUpdateAsync(
+  params: Parameters<typeof notifyStudentMedicalUpdate>[0]
+) {
+  void notifyStudentMedicalUpdate(params).catch((error) => {
+    console.error('[Notification] notifyStudentMedicalUpdate failed:', error);
   });
 }

@@ -17,6 +17,17 @@ function handleTrainingBlocked(res: Response, error: unknown) {
   return null;
 }
 
+const DEFAULT_WORKOUT_SECTION_ORDER = ['STRETCHING', 'AEROBIC', 'STRENGTH'];
+const VALID_WORKOUT_SECTIONS = new Set(DEFAULT_WORKOUT_SECTION_ORDER);
+
+function normalizeWorkoutSectionOrder(order: unknown): string[] {
+  const parsed = Array.isArray(order)
+    ? order.filter((value): value is string => typeof value === 'string' && VALID_WORKOUT_SECTIONS.has(value))
+    : [];
+  const unique = parsed.filter((value, index) => parsed.indexOf(value) === index);
+  return [...unique, ...DEFAULT_WORKOUT_SECTION_ORDER.filter((value) => !unique.includes(value))];
+}
+
 const DAYS_OF_WEEK = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
 const APP_TIMEZONE = process.env.APP_TIMEZONE || 'America/Sao_Paulo';
 const WEEKDAY_BY_ENGLISH_NAME: Record<string, string> = {
@@ -269,7 +280,7 @@ export class WorkoutController {
   async createWorkout(req: AuthRequest, res: Response) {
     try {
       const personalId = req.userId!;
-      const { studentId, name, dayOfWeek, description, exercises } = req.body;
+      const { studentId, name, dayOfWeek, description, exercises, sectionOrder } = req.body;
 
       const student = await prisma.student.findFirst({
         where: { id: studentId, personalTrainerId: personalId },
@@ -284,6 +295,7 @@ export class WorkoutController {
           name,
           dayOfWeek,
           description: description || null,
+          sectionOrder: normalizeWorkoutSectionOrder(sectionOrder),
           exercises: exercises?.length
             ? {
                 create: exercises.map((ex: any, i: number) => ({
@@ -296,6 +308,7 @@ export class WorkoutController {
                   videoUrl: ex.videoUrl || null,
                   imageUrl: ex.imageUrl || null,
                   order: ex.order ?? i,
+                  category: ex.category || 'STRENGTH',
                 })),
               }
             : undefined,
@@ -383,12 +396,20 @@ export class WorkoutController {
         return res.status(404).json({ error: 'Treino não encontrado' });
       }
 
-      const workoutData: { name?: string; dayOfWeek?: string; description?: string | null; studentId?: string; isActive?: boolean } = {};
+      const workoutData: {
+        name?: string;
+        dayOfWeek?: string;
+        description?: string | null;
+        studentId?: string;
+        isActive?: boolean;
+        sectionOrder?: string[];
+      } = {};
       if (rest.name !== undefined) workoutData.name = String(rest.name);
       if (rest.dayOfWeek !== undefined) workoutData.dayOfWeek = String(rest.dayOfWeek);
       if (rest.description !== undefined) workoutData.description = rest.description === '' ? null : String(rest.description);
       if (rest.studentId !== undefined) workoutData.studentId = String(rest.studentId);
       if (rest.isActive !== undefined) workoutData.isActive = Boolean(rest.isActive);
+      if (rest.sectionOrder !== undefined) workoutData.sectionOrder = normalizeWorkoutSectionOrder(rest.sectionOrder);
 
       const updatedWorkout = await prisma.$transaction(async (tx) => {
         if (Object.keys(workoutData).length > 0) {
@@ -413,6 +434,7 @@ export class WorkoutController {
                 videoUrl: ex.videoUrl ? String(ex.videoUrl) : null,
                 imageUrl: ex.imageUrl ? String(ex.imageUrl) : null,
                 order: Number(ex.order) >= 0 ? Number(ex.order) : i,
+                category: ex.category ? String(ex.category) : 'STRENGTH',
               })),
             });
           }

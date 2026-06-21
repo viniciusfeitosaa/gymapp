@@ -4,7 +4,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../contexts/AuthContext';
 import { api } from '../services/api';
-import { LogOut, Dumbbell, Calendar, Activity, Clock, Home, User, ChevronRight, Play, CheckCircle, X, Timer } from 'lucide-react';
+import { LogOut, Dumbbell, Calendar, Activity, Clock, Home, User, ChevronRight, Play, CheckCircle, X, Timer, HeartPulse, Moon } from 'lucide-react';
 import { StudentBrandMark } from '../components/StudentBrandMark';
 import { useStudentBrand } from '../hooks/useStudentBrand';
 import { AccountDeletionSection } from '../components/AccountDeletionSection';
@@ -12,9 +12,17 @@ import { DeleteAccountModal } from '../components/DeleteAccountModal';
 import { StudentTrainingBlocked } from '../components/StudentTrainingBlocked';
 import { StudentEvolutionPage } from '../components/StudentEvolutionPage';
 import { appLocaleToDateLocale } from '../i18n/dateLocale';
-import { useWeekdayShortMap, type WeekdayValue } from '../i18n/useWeekdayOptions';
+import { StudentProfileEditor, type StudentProfileData } from '../components/StudentProfileEditor';
+import { useWeekdayOptions, getTodayWeekday } from '../i18n/useWeekdayOptions';
 import { applyNativeSafeAreas } from '../lib/applyNativeSafeAreas';
 import { resolveAssetUrl } from '../lib/resolveAssetUrl';
+import {
+  exerciseCategoryOf,
+  getSectionTitleKey,
+  normalizeSectionOrder,
+  sortExercisesBySectionOrder,
+  type ExerciseCategory,
+} from '../lib/workoutSections';
 
 interface Exercise {
   id?: string;
@@ -27,6 +35,7 @@ interface Exercise {
   videoUrl?: string;
   imageUrl?: string;
   order: number;
+  category?: string;
 }
 
 interface Workout {
@@ -34,6 +43,7 @@ interface Workout {
   name: string;
   dayOfWeek: string;
   description?: string;
+  sectionOrder?: string[];
   exercises: Exercise[];
 }
 
@@ -188,6 +198,41 @@ function FocusModeRestTimer({
   );
 }
 
+const FOCUS_TOPIC_ICONS: Record<ExerciseCategory, typeof Dumbbell> = {
+  STRENGTH: Dumbbell,
+  STRETCHING: Activity,
+  AEROBIC: HeartPulse,
+};
+
+function FocusModeTopicHeader({
+  category,
+  title,
+  countLabel,
+}: {
+  category: ExerciseCategory;
+  title: string;
+  countLabel: string;
+}) {
+  const Icon = FOCUS_TOPIC_ICONS[category];
+
+  return (
+    <div
+      className={`focus-mode-topic focus-mode-topic--${category.toLowerCase()}`}
+      aria-label={`${title}, ${countLabel}`}
+    >
+      <div className="focus-mode-topic__glow" aria-hidden />
+      <div className="focus-mode-topic__icon" aria-hidden>
+        <Icon className="h-4 w-4" strokeWidth={2.25} />
+      </div>
+      <div className="focus-mode-topic__body min-w-0 flex-1">
+        <h4 className="focus-mode-topic__label">{title}</h4>
+        <span className="focus-mode-topic__rule" aria-hidden />
+      </div>
+      <span className="focus-mode-topic__count">{countLabel}</span>
+    </div>
+  );
+}
+
 function FocusModeWorkout({
   workout,
   onClose,
@@ -211,6 +256,21 @@ function FocusModeWorkout({
   const [restDoneFlash, setRestDoneFlash] = useState<string | null>(null);
   const restDoneTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const restIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const sortedExercises = useMemo(
+    () => sortExercisesBySectionOrder(workout.exercises || [], workout.sectionOrder),
+    [workout.exercises, workout.sectionOrder]
+  );
+  const exerciseSections = useMemo(() => {
+    const orderedCategories = normalizeSectionOrder(workout.sectionOrder);
+    return orderedCategories
+      .map((category) => ({
+        category,
+        title: t(getSectionTitleKey(category, 'student')),
+        exercises: sortedExercises.filter((exercise) => exerciseCategoryOf(exercise) === category),
+      }))
+      .filter((section) => section.exercises.length > 0);
+  }, [workout.sectionOrder, sortedExercises, t]);
 
   const clearRestInterval = useCallback(() => {
     if (restIntervalRef.current !== null) {
@@ -328,8 +388,18 @@ function FocusModeWorkout({
             )}
           </div>
 
-          <div className="flex-1 overflow-y-auto space-y-5 pr-1">
-            {(workout.exercises || []).map((ex, idx) => {
+          <div className="flex-1 overflow-y-auto space-y-7 pr-1">
+            {exerciseSections.map((section) => (
+              <section key={section.category} className="focus-mode-section-group">
+                <FocusModeTopicHeader
+                  category={section.category}
+                  title={section.title}
+                  countLabel={t('student.exerciseCount', { count: section.exercises.length })}
+                />
+
+                <div className="focus-mode-section-group__list space-y-3">
+                {section.exercises.map((ex) => {
+              const idx = sortedExercises.indexOf(ex);
               const timerId = `${idx}-${ex.id ?? ex.name}`;
 
               return (
@@ -420,6 +490,9 @@ function FocusModeWorkout({
               </div>
               );
             })}
+                </div>
+              </section>
+            ))}
           </div>
 
           <div className="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-slate-900 to-transparent pt-8">
@@ -834,7 +907,7 @@ function StudentDashboardHome({
         </div>
       </div>
 
-      <div className="flex justify-center mb-3">
+      <div className="flex justify-center pb-5">
         <StudentPersonalWhatsappLink />
       </div>
 
@@ -857,7 +930,15 @@ function StudentDashboardHome({
             {!todayCompleted && (
               <div className="flex justify-end">
                 <button
-                  onClick={() => onStartFocusMode(todayWorkout)}
+                  onClick={() =>
+                    onStartFocusMode({
+                      ...todayWorkout,
+                      exercises: sortExercisesBySectionOrder(
+                        todayWorkout.exercises || [],
+                        todayWorkout.sectionOrder
+                      ),
+                    })
+                  }
                   className="btn-primary inline-flex items-center justify-center gap-1.5 text-sm py-2 px-4"
                 >
                   <Play className="w-3.5 h-3.5 shrink-0" />
@@ -1020,8 +1101,8 @@ function StudentDashboardHome({
         </div>
       ) : (
         <div className="card-modern p-12 text-center">
-          <div className="w-14 h-14 bg-gradient-to-br from-blue-100 to-purple-100 rounded-xl flex items-center justify-center mx-auto mb-4">
-            <Activity className="w-7 h-7 text-blue-600" />
+          <div className="w-14 h-14 bg-gradient-to-br from-accent-50 to-orange-100 rounded-xl flex items-center justify-center mx-auto mb-4 shadow-soft">
+            <Moon className="w-7 h-7 text-accent-600" />
           </div>
           <h3 className="text-xl font-display font-bold text-dark-900 mb-2">
             {t('student.noWorkoutTodayTitle')}
@@ -1065,15 +1146,8 @@ function StudentTreinosPage({
     }
   }, []);
 
-  const daysOfWeek = [
-    { value: 'MONDAY', label: 'Segunda', short: 'SEG' },
-    { value: 'TUESDAY', label: 'Terça', short: 'TER' },
-    { value: 'WEDNESDAY', label: 'Quarta', short: 'QUA' },
-    { value: 'THURSDAY', label: 'Quinta', short: 'QUI' },
-    { value: 'FRIDAY', label: 'Sexta', short: 'SEX' },
-    { value: 'SATURDAY', label: 'Sábado', short: 'SÁB' },
-    { value: 'SUNDAY', label: 'Domingo', short: 'DOM' },
-  ];
+  const daysOfWeek = useWeekdayOptions(true);
+  const todayWeekday = getTodayWeekday();
 
   useEffect(() => {
     loadWorkouts();
@@ -1100,9 +1174,9 @@ function StudentTreinosPage({
     }
   };
 
-  const workoutsByDay = daysOfWeek.map(day => ({
+  const workoutsByDay = daysOfWeek.map((day) => ({
     ...day,
-    workout: (workouts || []).find(w => w.dayOfWeek === day.value)
+    workout: (workouts || []).find((w) => w.dayOfWeek === day.value),
   }));
 
   const logsThisWeek = getLogsFromCurrentWeek(logs);
@@ -1119,7 +1193,7 @@ function StudentTreinosPage({
 
   return (
     <div className="pb-20 md:pb-0">
-      <div className="mb-6">
+      <div className="mb-6 pt-5">
         <h2 className="text-2xl md:text-3xl font-display font-bold text-dark-900 mb-1.5">
           {t('student.myWorkouts')}
         </h2>
@@ -1128,48 +1202,49 @@ function StudentTreinosPage({
 
       {/* Grade de Dias */}
       <div className="card-modern p-4 md:p-6 mb-6">
-        <h3 className="text-base font-display font-bold text-dark-900 mb-4">
-          Selecione o Dia
-        </h3>
-        <div className="grid grid-cols-3 md:grid-cols-7 gap-2">
+        <div className="workout-week-list__head">
+          <h3 className="text-lg font-display font-bold text-dark-900">
+            {t('student.selectWeekday')}
+          </h3>
+        </div>
+
+        <ul className="workout-week-list" role="listbox" aria-label={t('student.selectWeekday')}>
           {workoutsByDay.map((day) => {
-            const isCompleted = day.workout && completedWorkoutIds.includes(day.workout.id);
+            const isSelected = selectedDay === day.value;
+            const hasWorkout = Boolean(day.workout);
+            const isCompleted = hasWorkout && completedWorkoutIds.includes(day.workout!.id);
+            const isToday = day.value === todayWeekday;
+
             return (
-              <button
-                key={day.value}
-                onClick={() => setSelectedDay(day.value)}
-                className={`p-2 rounded-lg transition-all ${
-                  selectedDay === day.value
-                    ? 'bg-gradient-accent text-white shadow-strong scale-105'
-                    : day.workout
-                    ? isCompleted
-                      ? 'bg-emerald-50 hover:bg-emerald-100 border-2 border-emerald-300'
-                      : 'bg-blue-50 hover:bg-blue-100 border-2 border-blue-200'
-                    : 'bg-dark-50 hover:bg-dark-100 border-2 border-dashed border-dark-200'
-                }`}
-              >
-                <div className="text-center w-full">
-                  <div className={`flex items-center mb-0.5 w-full ${
-                    selectedDay === day.value ? 'text-white' : day.workout ? (isCompleted ? 'text-emerald-700' : 'text-blue-700') : 'text-dark-400'
-                  }`}>
-                    {day.workout && isCompleted ? (
-                      <CheckCircle className={`w-3.5 h-3.5 flex-shrink-0 ${selectedDay === day.value ? 'text-white' : 'text-emerald-600'}`} />
-                    ) : (
-                      <span className="w-3.5 flex-shrink-0" aria-hidden />
-                    )}
-                    <span className="flex-1 text-center text-sm font-bold">{day.short}</span>
-                    <span className="w-3.5 flex-shrink-0" aria-hidden />
-                  </div>
-                  <div className={`text-[10px] font-semibold ${
-                    selectedDay === day.value ? 'text-white' : day.workout ? (isCompleted ? 'text-emerald-600' : 'text-blue-600') : 'text-dark-400'
-                  }`}>
-                    {day.label}
-                  </div>
-                </div>
-              </button>
+              <li key={day.value} className="workout-week-list__item">
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={isSelected}
+                  aria-label={`${day.label}${hasWorkout ? `: ${day.workout!.name}` : `: ${t('student.dayNoWorkoutShort')}`}`}
+                  onClick={() => setSelectedDay(day.value)}
+                  className={[
+                    'workout-week-list__cell',
+                    hasWorkout ? 'workout-week-list__cell--configured' : 'workout-week-list__cell--empty',
+                    isCompleted ? 'workout-week-list__cell--completed' : '',
+                    isSelected ? 'workout-week-list__cell--selected' : '',
+                    isToday ? 'workout-week-list__cell--today' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                >
+                  {isToday && (
+                    <span className="workout-week-list__today">{t('student.today')}</span>
+                  )}
+                  <span className="workout-week-list__tile">{day.short}</span>
+                  <span className="workout-week-list__meta">
+                    {hasWorkout ? day.workout!.name : t('student.dayNoWorkoutShort')}
+                  </span>
+                </button>
+              </li>
             );
           })}
-        </div>
+        </ul>
       </div>
 
       {/* Detalhes do Dia Selecionado */}
@@ -1216,7 +1291,29 @@ function WorkoutDetailCard({
   const { t } = useTranslation();
   const [focusedExercise, setFocusedExercise] = useState<Exercise | null>(null);
   const [videoPlayer, setVideoPlayer] = useState<{ embedUrl: string; originalUrl: string } | null>(null);
-  const exerciseCount = workout.exercises?.length || 0;
+  const sortedExercises = useMemo(
+    () => sortExercisesBySectionOrder(workout.exercises || [], workout.sectionOrder),
+    [workout.exercises, workout.sectionOrder]
+  );
+  const exerciseSections = useMemo(
+    () => {
+      const orderedCategories = normalizeSectionOrder(workout.sectionOrder);
+      return orderedCategories
+        .map((category, orderIndex) => ({
+          category,
+          topicNumber: orderIndex + 1,
+          title: t(getSectionTitleKey(category, 'student')),
+          exercises: sortedExercises.filter((exercise) => exerciseCategoryOf(exercise) === category),
+        }))
+        .filter((section) => section.exercises.length > 0);
+    },
+    [workout.sectionOrder, sortedExercises, t]
+  );
+  const exerciseCount = sortedExercises.length;
+  const workoutForFocus = useMemo(
+    () => ({ ...workout, exercises: sortedExercises }),
+    [workout, sortedExercises]
+  );
 
   return (
     <div className="card-modern overflow-hidden p-0 shadow-medium">
@@ -1255,7 +1352,7 @@ function WorkoutDetailCard({
 
         <button
           type="button"
-          onClick={() => onStartFocusMode(workout)}
+          onClick={() => onStartFocusMode(workoutForFocus)}
           className="relative mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-white px-4 py-3.5 text-sm font-bold text-accent-700 shadow-strong transition-transform hover:scale-[1.01] active:scale-[0.99]"
         >
           <Play className="h-4 w-4 fill-current" />
@@ -1263,35 +1360,40 @@ function WorkoutDetailCard({
         </button>
       </div>
 
-      {workout.exercises && workout.exercises.length > 0 && (
-        <div className="p-4 md:p-5">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <h5 className="text-base font-display font-bold text-dark-900">{t('student.exercisesTitle')}</h5>
-            <span className="text-xs font-semibold text-dark-400">
-              {t('student.exerciseCount', { count: exerciseCount })}
-            </span>
-          </div>
+      {sortedExercises.length > 0 && (
+        <div className="p-4 md:p-5 space-y-6">
+          {exerciseSections.map((section) => (
+            <div key={section.category}>
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <h5 className="text-base font-display font-bold text-dark-900">
+                  {section.topicNumber}. {section.title}
+                </h5>
+                <span className="text-xs font-semibold text-dark-400">
+                  {t('student.exerciseCount', { count: section.exercises.length })}
+                </span>
+              </div>
 
-          <div className="space-y-3">
-            {workout.exercises.map((exercise, idx) => {
-              const imageSrc = exercise.imageUrl
-                ? resolveAssetUrl(exercise.imageUrl) || exercise.imageUrl
-                : null;
+              <div className="space-y-3">
+                {section.exercises.map((exercise) => {
+                  const idx = sortedExercises.indexOf(exercise);
+                  const imageSrc = exercise.imageUrl
+                    ? resolveAssetUrl(exercise.imageUrl) || exercise.imageUrl
+                    : null;
 
-              return (
-                <div
-                  key={exercise.id ?? idx}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => setFocusedExercise(exercise)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      setFocusedExercise(exercise);
-                    }
-                  }}
-                  className="group flex gap-3 rounded-2xl border border-dark-100 bg-white p-3 shadow-soft transition-all hover:border-accent-200 hover:shadow-medium cursor-pointer"
-                >
+                  return (
+                    <div
+                      key={exercise.id ?? `${section.category}-${idx}`}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => setFocusedExercise(exercise)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setFocusedExercise(exercise);
+                        }
+                      }}
+                      className="group flex gap-3 rounded-2xl border border-dark-100 bg-white p-3 shadow-soft transition-all hover:border-accent-200 hover:shadow-medium cursor-pointer"
+                    >
                   <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-xl border border-dark-100 bg-dark-50">
                     {imageSrc ? (
                       <img src={imageSrc} alt={exercise.name} className="h-full w-full object-cover" />
@@ -1358,8 +1460,10 @@ function WorkoutDetailCard({
                   </div>
                 </div>
               );
-            })}
-          </div>
+                })}
+              </div>
+            </div>
+          ))}
         </div>
       )}
 
@@ -1378,7 +1482,7 @@ function WorkoutDetailCard({
           >
             <div className="flex justify-between items-start mb-4">
               <div className="w-10 h-10 bg-gradient-accent text-white rounded-xl flex items-center justify-center font-bold text-lg flex-shrink-0">
-                {(workout.exercises?.indexOf(focusedExercise) ?? 0) + 1}
+                {(sortedExercises.indexOf(focusedExercise) ?? 0) + 1}
               </div>
               <button
                 type="button"
@@ -1530,18 +1634,7 @@ function getYouTubeEmbedUrl(watchUrl: string): string | null {
   }
 }
 
-interface StudentProfile {
-  id: string;
-  name: string;
-  accessCode: string;
-  phone?: string;
-  email?: string;
-  birthDate?: string;
-  weight?: number;
-  height?: number;
-  trainingDays: string[];
-  paymentDueDay?: number | null;
-  isTrainingBlocked?: boolean;
+interface StudentProfile extends StudentProfileData {
   personalTrainer?: {
     id: string;
     name: string;
@@ -1554,9 +1647,8 @@ interface StudentProfile {
 }
 
 function StudentPerfilPage() {
-  const { t, i18n } = useTranslation();
-  const weekdayShort = useWeekdayShortMap();
-  const { user, logout } = useAuth();
+  const { t } = useTranslation();
+  const { user, logout, updateUser } = useAuth();
   const navigate = useNavigate();
   const [profile, setProfile] = useState<StudentProfile | null>(null);
   const [loading, setLoading] = useState(true);
@@ -1582,11 +1674,6 @@ function StudentPerfilPage() {
   };
 
   const display = profile ?? user;
-  const trainingDaysLabel =
-    profile?.trainingDays?.length &&
-    profile.trainingDays
-      .map((d) => weekdayShort[d as WeekdayValue] || d)
-      .join(', ');
 
   if (loading) {
     return (
@@ -1601,7 +1688,7 @@ function StudentPerfilPage() {
 
   return (
     <div className="pb-20 md:pb-0">
-      <div className="mb-6">
+      <div className="mb-6 pt-5">
         <h2 className="text-2xl md:text-3xl font-display font-bold text-dark-900 mb-1.5">
           {t('student.myProfile')}
         </h2>
@@ -1630,63 +1717,19 @@ function StudentPerfilPage() {
         </div>
 
         <div className="space-y-5">
-          <div>
-            <h4 className="text-base font-display font-bold text-dark-900 mb-3">
-              {t('student.infoSection')}
-            </h4>
-            <div className="space-y-2.5">
-              <div className="bg-dark-50 rounded-lg p-3">
-                <p className="text-xs text-dark-500 mb-0.5">{t('personal.profile.name')}</p>
-                <p className="text-dark-900 font-semibold text-sm">{display?.name ?? user?.name}</p>
-              </div>
-              {(profile?.accessCode || display?.accessCode) && (
-                <div className="bg-dark-50 rounded-lg p-3">
-                  <p className="text-xs text-dark-500 mb-0.5">{t('student.accessCode')}</p>
-                  <p className="text-dark-900 font-semibold text-sm tracking-wider">
-                    {profile?.accessCode ?? display?.accessCode}
-                  </p>
-                </div>
-              )}
-              {(profile?.email ?? user?.email) && (
-                <div className="bg-dark-50 rounded-lg p-3">
-                  <p className="text-xs text-dark-500 mb-0.5">{t('personal.profile.email')}</p>
-                  <p className="text-dark-900 font-semibold text-sm">{profile?.email ?? user?.email}</p>
-                </div>
-              )}
-              {(profile?.phone ?? user?.phone) && (
-                <div className="bg-dark-50 rounded-lg p-3">
-                  <p className="text-xs text-dark-500 mb-0.5">{t('personal.profile.phone')}</p>
-                  <p className="text-dark-900 font-semibold text-sm">{profile?.phone ?? user?.phone}</p>
-                </div>
-              )}
-              {profile?.birthDate && (
-                <div className="bg-dark-50 rounded-lg p-3">
-                  <p className="text-xs text-dark-500 mb-0.5">{t('student.birthDate')}</p>
-                  <p className="text-dark-900 font-semibold text-sm">
-                    {new Date(profile.birthDate).toLocaleDateString(appLocaleToDateLocale(i18n.language))}
-                  </p>
-                </div>
-              )}
-              {(profile?.weight != null && profile?.weight > 0) && (
-                <div className="bg-dark-50 rounded-lg p-3">
-                  <p className="text-xs text-dark-500 mb-0.5">{t('student.weight')}</p>
-                  <p className="text-dark-900 font-semibold text-sm">{profile.weight} kg</p>
-                </div>
-              )}
-              {(profile?.height != null && profile?.height > 0) && (
-                <div className="bg-dark-50 rounded-lg p-3">
-                  <p className="text-xs text-dark-500 mb-0.5">{t('student.height')}</p>
-                  <p className="text-dark-900 font-semibold text-sm">{profile.height} cm</p>
-                </div>
-              )}
-              {trainingDaysLabel && (
-                <div className="bg-dark-50 rounded-lg p-3">
-                  <p className="text-xs text-dark-500 mb-0.5">{t('student.trainingDays')}</p>
-                  <p className="text-dark-900 font-semibold text-sm">{trainingDaysLabel}</p>
-                </div>
-              )}
-            </div>
-          </div>
+          {profile ? (
+            <StudentProfileEditor
+              profile={profile}
+              onProfileUpdated={(student) => {
+                setProfile(student as StudentProfile);
+                updateUser({
+                  name: student.name,
+                  email: student.email ?? undefined,
+                  phone: student.phone ?? undefined,
+                });
+              }}
+            />
+          ) : null}
 
           <div className="pt-4 border-t">
             <button

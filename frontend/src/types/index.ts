@@ -39,6 +39,9 @@ export interface Student {
   trainingDays: string[];
   paymentDueDay?: number | null;
   isTrainingBlocked?: boolean;
+  workoutProgramStartDate?: string | null;
+  workoutProgramEndDate?: string | null;
+  workoutProgramAdjustmentPending?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -52,6 +55,7 @@ export interface Exercise {
   weight?: string;
   notes?: string;
   order: number;
+  category?: 'STRENGTH' | 'STRETCHING' | 'AEROBIC';
 }
 
 export interface Workout {
@@ -61,6 +65,7 @@ export interface Workout {
   description?: string;
   isActive: boolean;
   exercises: Exercise[];
+  sectionOrder?: ('STRENGTH' | 'STRETCHING' | 'AEROBIC')[];
   createdAt: string;
   updatedAt: string;
 }
