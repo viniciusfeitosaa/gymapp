@@ -9,6 +9,7 @@ import type { AppNotification, NotificationListResponse } from '../types/notific
 type PersonalNotificationCenterProps = {
   className?: string;
   iconClassName?: string;
+  compact?: boolean;
 };
 
 function formatWhen(iso: string, locale: string) {
@@ -27,6 +28,7 @@ function formatWhen(iso: string, locale: string) {
 export function PersonalNotificationCenter({
   className = '',
   iconClassName = 'w-5 h-5',
+  compact = false,
 }: PersonalNotificationCenterProps) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
@@ -143,7 +145,11 @@ export function PersonalNotificationCenter({
       <button
         type="button"
         onClick={handleOpen}
-        className="relative p-1.5 md:p-2.5 text-dark-600 hover:text-accent-600 hover:bg-accent-50 rounded-lg md:rounded-xl transition-all duration-200"
+        className={
+          compact
+            ? 'relative flex h-10 w-10 items-center justify-center rounded-lg p-0 text-dark-600 transition-all duration-200 hover:bg-accent-50 hover:text-accent-600'
+            : 'relative rounded-lg p-1.5 text-dark-600 transition-all duration-200 hover:bg-accent-50 hover:text-accent-600 md:rounded-xl md:p-2.5'
+        }
         title={t('personal.notifications.title')}
         aria-label={t('personal.notifications.title')}
         aria-expanded={open}

@@ -127,6 +127,26 @@
     @apply text-xs font-bold uppercase tracking-[0.12em] text-accent-600 border-b border-accent-200/70 pb-2 mb-4;
   }
 
+  .student-form-section__scroll {
+    @apply max-h-[min(38vh,17.5rem)] overflow-y-auto overscroll-contain rounded-xl border border-dark-100 bg-dark-50/40 p-3 sm:max-h-[min(42vh,20rem)] sm:p-4;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  @media (min-width: 640px) {
+    .student-form-section__scroll {
+      scrollbar-width: thin;
+      scrollbar-color: rgba(148, 163, 184, 0.55) transparent;
+    }
+
+    .student-form-section__scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    .student-form-section__scroll::-webkit-scrollbar-thumb {
+      @apply rounded-full bg-dark-300/70;
+    }
+  }
+
   .profile-account__header {
     @apply flex items-start justify-between gap-3 mb-5;
   }
@@ -187,10 +207,6 @@
     @apply flex shrink-0 items-center justify-center rounded-xl border border-red-200 bg-white px-3 text-red-600 transition-colors hover:bg-red-50 disabled:opacity-60;
   }
 
-  .medical-dropzone--locked {
-    @apply border-solid border-dark-200 bg-dark-50/50;
-  }
-
   .medical-dropzone__current-icon {
     @apply flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700;
   }
@@ -208,7 +224,11 @@
   }
 
   .medical-dropzone__target {
-    @apply flex flex-col items-center gap-2 px-3 py-3.5 text-center sm:px-4 sm:py-4;
+    @apply flex min-h-[8.5rem] flex-col items-center justify-between gap-0 px-3 py-3.5 text-center sm:px-4 sm:py-4;
+  }
+
+  .medical-dropzone__copy-top {
+    @apply flex w-full flex-col items-center gap-0.5;
   }
 
   .medical-dropzone__target:focus-visible {
@@ -256,7 +276,7 @@
   }
 
   .medical-dropzone__choose-btn {
-    @apply mt-1 inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-br from-accent-500 to-accent-600 px-3 py-2 text-xs font-semibold text-white shadow-soft transition-opacity hover:opacity-95;
+    @apply inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-gradient-to-br from-accent-500 to-accent-600 px-3 py-2 text-xs font-semibold text-white shadow-soft transition-opacity hover:opacity-95;
   }
 
   .medical-dropzone__filled {
@@ -401,7 +421,7 @@
   }
 
   .workout-week-list__meta {
-    @apply mt-1 line-clamp-2 w-full text-xs font-medium leading-snug text-dark-500 md:text-[13px];
+    @apply mt-1 line-clamp-2 w-full text-[11px] font-medium leading-snug text-dark-500 md:text-xs;
   }
 
   .workout-week-list__cell--configured:not(.workout-week-list__cell--selected) .workout-week-list__meta {
@@ -461,7 +481,7 @@
   }
 
   .personal-home-hero {
-    @apply relative overflow-hidden rounded-[1.75rem] bg-[#070b14] p-5 text-white shadow-strong md:p-6;
+    @apply relative overflow-hidden rounded-[1.75rem] bg-[#070b14] p-4 text-white shadow-strong md:p-5;
   }
 
   .personal-home-hero__mesh {
@@ -484,11 +504,11 @@
   }
 
   .personal-home-hero__eyebrow {
-    @apply text-[10px] font-bold uppercase tracking-[0.2em] text-orange-300/90;
+    @apply text-[9px] font-bold uppercase tracking-[0.14em] text-orange-300/90;
   }
 
   .personal-home-hero__title {
-    @apply mt-2 font-display text-xl font-bold leading-tight md:text-2xl;
+    @apply mt-1 font-display text-base font-bold leading-snug md:text-lg;
   }
 
   .personal-home-hero__subtitle {

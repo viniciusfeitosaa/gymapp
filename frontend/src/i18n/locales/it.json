@@ -334,7 +334,11 @@
       "invalidType": "Select an image (JPEG, PNG or WebP).",
       "tooLarge": "File too large. Maximum 12 MB.",
       "uploadError": "Error uploading logo.",
-      "removeError": "Error removing logo."
+      "removeError": "Error removing logo.",
+      "cropTitle": "Adjust logo",
+      "cropHint": "Drag to reposition and use zoom to frame the area.",
+      "cropZoom": "Zoom",
+      "cropConfirm": "Use this photo"
     }
   },
   "student": {
@@ -347,8 +351,13 @@
     "restDay": "Rest day",
     "go": "Go!",
     "trainToday": "Ready to train today?",
+    "cockpitTaglineRest": "Enjoy your rest day today.",
+    "cockpitTaglineDone": "Workout done. Great recovery!",
     "today": "Today",
     "todayWorkoutDone": "Today's workout completed!",
+    "weekSummary": "Week summary",
+    "homeWeekProgress": "{{done}} of {{total}} completed",
+    "homeWeekRailAria": "Week summary: {{done}} of {{total}} workouts completed. Tap to view workouts.",
     "streakDays": "day streak",
     "personalWhatsapp": "Trainer WhatsApp",
     "prepare": "Get ready...",

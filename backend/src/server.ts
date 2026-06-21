@@ -4,6 +4,7 @@ import dotenv from 'dotenv';
 import path from 'path';
 import { ensureLogoDir, getUploadsRoot } from './utils/personalLogo';
 import { ensureExerciseImageDir } from './utils/exerciseImage';
+import { ensureMedicalReportDir } from './utils/medicalReport';
 import { authRoutes } from './routes/auth.routes';
 import { studentRoutes } from './routes/student.routes';
 import { workoutRoutes } from './routes/workout.routes';
@@ -71,10 +72,11 @@ app.use(cors({
   },
   credentials: true,
 }));
-app.use(express.json({ limit: '3mb' }));
-app.use(express.urlencoded({ extended: true }));
+// Laudos médicos chegam em base64 (~+33% vs arquivo); limite de arquivo = 5 MB.
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
-Promise.all([ensureLogoDir(), ensureExerciseImageDir()]).catch((err) =>
+Promise.all([ensureLogoDir(), ensureExerciseImageDir(), ensureMedicalReportDir()]).catch((err) =>
   console.warn('[Uploads] mkdir:', err)
 );
 app.use('/api/uploads', express.static(path.join(getUploadsRoot())));
@@ -118,10 +120,16 @@ app.get('/health', (req, res) => {
 
 // Tratamento de erros
 app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
+  if (err?.type === 'entity.too.large') {
+    return res.status(413).json({
+      error: 'Arquivo muito grande. Máximo 5 MB.',
+    });
+  }
+
   console.error(err.stack);
-  res.status(500).json({ 
+  res.status(500).json({
     error: 'Algo deu errado!',
-    message: err.message 
+    message: err.message,
   });
 });
 

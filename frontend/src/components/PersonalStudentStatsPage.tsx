@@ -69,8 +69,16 @@ function StatLineChart({
       >
         <defs>
           <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={variant === 'cumulative' ? '#0ea5e9' : '#3b82f6'} stopOpacity="0.28" />
-            <stop offset="100%" stopColor={variant === 'cumulative' ? '#0ea5e9' : '#3b82f6'} stopOpacity="0.02" />
+            <stop
+              offset="0%"
+              stopColor={variant === 'cumulative' ? 'var(--personal-stats-chart-cumulative)' : 'var(--personal-stats-chart-new)'}
+              stopOpacity="0.34"
+            />
+            <stop
+              offset="100%"
+              stopColor={variant === 'cumulative' ? 'var(--personal-stats-chart-cumulative)' : 'var(--personal-stats-chart-new)'}
+              stopOpacity="0.03"
+            />
           </linearGradient>
         </defs>
 
@@ -176,8 +184,8 @@ export function PersonalStudentStatsPage() {
         : 'personal-stats__kpi-delta personal-stats__kpi-delta--down';
 
   return (
-    <div className="personal-stats pb-20 md:pb-0">
-      <div className="personal-stats__hero mb-6">
+    <div className="personal-stats w-full pb-20 md:pb-0 lg:max-w-5xl lg:mx-auto">
+      <div className="personal-stats__hero mb-6 md:mb-8">
         <button
           type="button"
           onClick={() => navigate('/personal/home')}
@@ -186,7 +194,7 @@ export function PersonalStudentStatsPage() {
         >
           <ChevronLeft className="h-5 w-5" strokeWidth={2.25} />
         </button>
-        <div className="mt-4">
+        <div className="personal-stats__hero-copy mt-4">
           <h1 className="personal-stats__title">{t('personal.studentStats.title')}</h1>
           <p className="personal-stats__subtitle">{t('personal.studentStats.subtitle')}</p>
         </div>
@@ -194,11 +202,11 @@ export function PersonalStudentStatsPage() {
 
       {loading ? (
         <div className="card-modern p-12 text-center">
-          <div className="animate-spin w-12 h-12 border-4 border-blue-500 border-t-transparent rounded-full mx-auto" />
+          <div className="animate-spin w-12 h-12 border-4 border-orange-500 border-t-transparent rounded-full mx-auto" />
           <p className="text-dark-500 mt-4">{t('common.loading')}</p>
         </div>
       ) : (
-        <div className="space-y-5">
+        <div className="space-y-5 md:space-y-6">
           <div className="personal-stats__kpis">
             <div className="personal-stats__kpi">
               <p className="personal-stats__kpi-value">{totalActive}</p>
@@ -218,10 +226,10 @@ export function PersonalStudentStatsPage() {
           {totalActive === 0 ? (
             <p className="personal-stats__empty">{t('personal.studentStats.emptyState')}</p>
           ) : (
-            <>
-              <section className="card-modern p-5 border border-blue-100/80">
+            <div className="personal-stats__charts">
+              <section className="personal-stats__card card-modern p-5 md:p-6">
                 <div className="flex items-start gap-3 mb-5">
-                  <div className="personal-stats__chart-icon">
+                  <div className="personal-stats__chart-icon personal-stats__chart-icon--new">
                     <UserPlus className="h-5 w-5" />
                   </div>
                   <div>
@@ -240,9 +248,9 @@ export function PersonalStudentStatsPage() {
                 />
               </section>
 
-              <section className="card-modern p-5 border border-blue-100/80">
+              <section className="personal-stats__card card-modern p-5 md:p-6">
                 <div className="flex items-start gap-3 mb-5">
-                  <div className="personal-stats__chart-icon">
+                  <div className="personal-stats__chart-icon personal-stats__chart-icon--cumulative">
                     <TrendingUp className="h-5 w-5" />
                   </div>
                   <div>
@@ -261,9 +269,9 @@ export function PersonalStudentStatsPage() {
                 />
               </section>
 
-              <section className="card-modern p-5 border border-blue-100/80">
-                <div className="flex items-start gap-3 mb-4">
-                  <div className="personal-stats__chart-icon shrink-0">
+              <section className="personal-stats__table-section personal-stats__card card-modern p-5 md:p-6">
+                <div className="flex items-start gap-3 mb-4 md:mb-5">
+                  <div className="personal-stats__chart-icon personal-stats__chart-icon--table shrink-0">
                     <Users className="h-5 w-5" />
                   </div>
                   <div className="min-w-0">
@@ -292,11 +300,6 @@ export function PersonalStudentStatsPage() {
                             <span className="personal-stats__month-name">{month.monthName}</span>
                             <span className="personal-stats__month-year">{month.year}</span>
                           </div>
-                          {month.isCurrent && (
-                            <span className="personal-stats__current-badge">
-                              {t('personal.studentStats.currentMonth')}
-                            </span>
-                          )}
                         </div>
                         <div className="personal-stats__metric-cell" role="cell">
                           <span
@@ -319,7 +322,7 @@ export function PersonalStudentStatsPage() {
                   </ul>
                 </div>
               </section>
-            </>
+            </div>
           )}
         </div>
       )}

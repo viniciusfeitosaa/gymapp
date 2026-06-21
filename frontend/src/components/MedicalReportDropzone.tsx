@@ -147,25 +147,20 @@ export function MedicalReportDropzone({
           onDrop={handleDrop}
         >
           <div className="medical-dropzone__target">
-            <p className="medical-dropzone__title">
-              {dragOver ? t('student.profileMedical.dropActive') : t('student.profileMedical.dropHint')}
-            </p>
-            <p className="medical-dropzone__subtitle">{t('student.profileMedical.dropSubhint')}</p>
+            <div className="medical-dropzone__copy-top">
+              <p className="medical-dropzone__title">
+                {dragOver ? t('student.profileMedical.dropActive') : t('student.profileMedical.dropHint')}
+              </p>
+              <p className="medical-dropzone__subtitle">{t('student.profileMedical.dropSubhint')}</p>
+            </div>
             <button type="button" onClick={openPicker} className="medical-dropzone__choose-btn">
               <Upload className="h-3.5 w-3.5" aria-hidden />
               {t('student.profileMedical.chooseFile')}
             </button>
             <p className="medical-dropzone__limit">{t('student.profileMedical.fileHint')}</p>
-            <p className="medical-dropzone__limit">{t('student.profileMedical.oneReportLimit')}</p>
           </div>
         </div>
-      ) : (
-        <div className="medical-dropzone medical-dropzone--locked">
-          <div className="medical-dropzone__target">
-            <p className="medical-dropzone__subtitle">{t('student.profileMedical.oneReportActive')}</p>
-          </div>
-        </div>
-      )}
+      ) : null}
 
       {hasSavedReport && !pendingFile && (
         <div className="medical-dropzone__current-row">

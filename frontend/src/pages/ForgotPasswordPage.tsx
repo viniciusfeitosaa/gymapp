@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import { Mail, ArrowLeft } from 'lucide-react';
 import { api } from '../services/api';
 import { GymCodeIcon } from '../components/GymCodeIcon';
-import { LanguagePicker } from '../components/LanguagePicker';
 
 export default function ForgotPasswordPage() {
   const { t } = useTranslation();
@@ -35,7 +34,6 @@ export default function ForgotPasswordPage() {
 
   return (
     <div className="min-h-screen w-full overflow-x-hidden bg-gradient-dark flex items-center justify-center p-3 md:p-4 relative">
-      <LanguagePicker className="absolute top-[max(1rem,env(safe-area-inset-top,0px))] right-[max(1rem,env(safe-area-inset-right,0px))] left-auto z-20 md:top-[max(1.5rem,env(safe-area-inset-top,0px))] md:right-[max(1.5rem,env(safe-area-inset-right,0px))]" />
 
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
         <div className="absolute top-10 left-5 w-48 h-48 md:w-72 md:h-72 bg-primary-500/20 rounded-full blur-3xl" />

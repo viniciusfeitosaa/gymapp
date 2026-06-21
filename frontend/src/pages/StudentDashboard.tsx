@@ -1,10 +1,10 @@
-import { useState, useEffect, useRef, useCallback, MutableRefObject, useMemo, type MouseEvent } from 'react';
+import { useState, useEffect, useRef, useCallback, MutableRefObject, useMemo, type ComponentType, type MouseEvent } from 'react';
 import confetti from 'canvas-confetti';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../contexts/AuthContext';
 import { api } from '../services/api';
-import { LogOut, Dumbbell, Calendar, Activity, Clock, Home, User, ChevronRight, Play, CheckCircle, X, Timer, HeartPulse, Moon } from 'lucide-react';
+import { LogOut, Dumbbell, Calendar, Clock, Home, User, ChevronRight, Play, CheckCircle, X, Timer, HeartPulse, Moon, Flame, Award, type LucideProps } from 'lucide-react';
 import { StudentBrandMark } from '../components/StudentBrandMark';
 import { useStudentBrand } from '../hooks/useStudentBrand';
 import { AccountDeletionSection } from '../components/AccountDeletionSection';
@@ -23,6 +23,7 @@ import {
   sortExercisesBySectionOrder,
   type ExerciseCategory,
 } from '../lib/workoutSections';
+import { getEvolutionMotivation, getMonthlyComparison } from '../lib/workoutEvolution';
 
 interface Exercise {
   id?: string;
@@ -198,9 +199,36 @@ function FocusModeRestTimer({
   );
 }
 
-const FOCUS_TOPIC_ICONS: Record<ExerciseCategory, typeof Dumbbell> = {
+function FocusStretchingIcon({ className, strokeWidth = 1.85, ...props }: LucideProps) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden
+      {...props}
+    >
+      {/* Espaldar — montantes verticais, degraus horizontais e base */}
+      <path d="M7 4v16" />
+      <path d="M17 4v16" />
+      <path d="M7 6.5h10" />
+      <path d="M7 9.5h10" />
+      <path d="M7 12.5h10" />
+      <path d="M7 15.5h10" />
+      <path d="M6.5 20.5 7 20" />
+      <path d="M17.5 20.5 17 20" />
+    </svg>
+  );
+}
+
+const FOCUS_TOPIC_ICONS: Record<ExerciseCategory, ComponentType<LucideProps>> = {
   STRENGTH: Dumbbell,
-  STRETCHING: Activity,
+  STRETCHING: FocusStretchingIcon,
   AEROBIC: HeartPulse,
 };
 
@@ -222,7 +250,7 @@ function FocusModeTopicHeader({
     >
       <div className="focus-mode-topic__glow" aria-hidden />
       <div className="focus-mode-topic__icon" aria-hidden>
-        <Icon className="h-4 w-4" strokeWidth={2.25} />
+        <Icon className="h-4 w-4" strokeWidth={1.85} />
       </div>
       <div className="focus-mode-topic__body min-w-0 flex-1">
         <h4 className="focus-mode-topic__label">{title}</h4>
@@ -398,12 +426,11 @@ function FocusModeWorkout({
                 />
 
                 <div className="focus-mode-section-group__list space-y-3">
-                {section.exercises.map((ex) => {
-              const idx = sortedExercises.indexOf(ex);
-              const timerId = `${idx}-${ex.id ?? ex.name}`;
+                {section.exercises.map((ex, sectionIdx) => {
+              const timerId = `${section.category}-${sectionIdx}-${ex.id ?? ex.name}`;
 
               return (
-              <div key={ex.id ?? idx} className="space-y-3">
+              <div key={ex.id ?? `${section.category}-${sectionIdx}`} className="space-y-3">
               <div
                 className="group relative overflow-hidden rounded-3xl border border-white/20 bg-gradient-to-br from-slate-900/55 via-slate-900/45 to-indigo-900/35 p-5 md:p-6 shadow-2xl shadow-black/25 backdrop-blur-xl"
               >
@@ -415,7 +442,7 @@ function FocusModeWorkout({
                 <div className="relative z-10">
                   <div className="flex items-start gap-4">
                     <div className="w-12 h-12 rounded-2xl bg-gradient-accent flex items-center justify-center text-white font-bold text-lg flex-shrink-0 shadow-lg shadow-accent-500/30 ring-1 ring-white/35">
-                      {idx + 1}
+                      {sectionIdx + 1}
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-[11px] uppercase tracking-[0.14em] text-white/55 font-semibold">{t('student.exercise')}</p>
@@ -644,9 +671,14 @@ export default function StudentDashboard() {
 
   return (
     <div
-      className="native-app-layout student-app-layout min-h-screen w-full max-w-[100vw] overflow-x-hidden bg-gradient-to-br from-dark-50 via-white to-primary-50"
+      className="native-app-layout student-app-layout student-app-ambient min-h-screen w-full max-w-[100vw] overflow-x-hidden"
       style={themeStyle}
     >
+      <div className="student-app-ambient__backdrop" aria-hidden>
+        <div className="student-app-ambient__orb student-app-ambient__orb--warm" />
+        <div className="student-app-ambient__orb student-app-ambient__orb--cool" />
+        <div className="student-app-ambient__orb student-app-ambient__orb--glow" />
+      </div>
       {/* Header — só marca do personal (white-label) */}
       <header className="native-app-header student-brand-header backdrop-blur-xl border-b z-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 md:py-3">
@@ -759,6 +791,8 @@ function StudentDashboardHome({
   const [loading, setLoading] = useState(true);
   const [focusedExercise, setFocusedExercise] = useState<Exercise | null>(null);
   const [streakStats, setStreakStats] = useState<{ streak: number; points: number; totalWorkouts: number; missedLast7: number } | null>(null);
+  const [weekWorkouts, setWeekWorkouts] = useState<Workout[]>([]);
+  const weekdayOptions = useWeekdayOptions(true);
 
   const loadMyLogs = useCallback(async () => {
     try {
@@ -780,22 +814,34 @@ function StudentDashboardHome({
     }
   }, []);
 
+  const loadWeekWorkouts = useCallback(async () => {
+    try {
+      const response = await api.get('/workouts/my-workouts');
+      setWeekWorkouts(Array.isArray(response.data) ? response.data : []);
+    } catch (error) {
+      console.error('Erro ao carregar treinos da semana:', error);
+      setWeekWorkouts([]);
+    }
+  }, []);
+
   useEffect(() => {
     loadTodayWorkout();
     loadMyLogs();
     loadStreakStats();
-  }, [loadMyLogs, loadStreakStats]);
+    loadWeekWorkouts();
+  }, [loadMyLogs, loadStreakStats, loadWeekWorkouts]);
 
   useEffect(() => {
     const refetch = () => {
       loadMyLogs();
       loadStreakStats();
+      loadWeekWorkouts();
     };
     refetchLogsRef.current = refetch;
     return () => {
       refetchLogsRef.current = () => {};
     };
-  }, [refetchLogsRef, loadMyLogs, loadStreakStats]);
+  }, [refetchLogsRef, loadMyLogs, loadStreakStats, loadWeekWorkouts]);
 
   const loadTodayWorkout = async () => {
     try {
@@ -833,181 +879,246 @@ function StudentDashboardHome({
     return 'greetingEvening';
   }, []);
 
+  const todayMeta = useMemo(() => {
+    const date = new Date();
+    const locale = appLocaleToDateLocale(i18n.language);
+    return {
+      weekdayShort: date.toLocaleDateString(locale, { weekday: 'short' }).replace('.', ''),
+      day: date.getDate(),
+      month: date.toLocaleDateString(locale, { month: 'short' }).replace('.', ''),
+    };
+  }, [i18n.language]);
+
+  const weekPulse = useMemo(() => {
+    const completedDays = new Set(
+      logsThisWeek.map((log) => log.workout?.dayOfWeek).filter(Boolean) as string[]
+    );
+    const scheduledDays = new Set(weekWorkouts.map((workout) => workout.dayOfWeek));
+    return weekdayOptions.map((day) => ({
+      ...day,
+      isCompleted: completedDays.has(day.value),
+      isScheduled: scheduledDays.has(day.value),
+    }));
+  }, [weekdayOptions, logsThisWeek, weekWorkouts]);
+
+  const weekCompletedCount = useMemo(
+    () => new Set(logsThisWeek.map((log) => log.workout?.dayOfWeek).filter(Boolean)).size,
+    [logsThisWeek]
+  );
+  const weekScheduledCount = weekWorkouts.length;
+  const weekProgressPct =
+    weekScheduledCount > 0 ? Math.round((weekCompletedCount / weekScheduledCount) * 100) : 0;
+
+  const evolutionLevel = useMemo(() => {
+    const locale = appLocaleToDateLocale(i18n.language);
+    const monthComparison = getMonthlyComparison(logs, 6, locale);
+    return getEvolutionMotivation(monthComparison, streakStats?.streak ?? 0);
+  }, [logs, streakStats?.streak, i18n.language]);
+
+  const missionStatus = todayCompleted ? 'done' : todayWorkout ? 'active' : 'rest';
+  const statusLabel = todayCompleted
+    ? t('common.completed')
+    : todayWorkout
+      ? t('student.workoutToday')
+      : t('student.restDay');
+  const tagline =
+    missionStatus === 'done'
+      ? t('student.cockpitTaglineDone')
+      : missionStatus === 'active'
+        ? t('student.trainToday')
+        : t('student.cockpitTaglineRest');
+
   return (
-    <div className="pb-20 md:pb-0">
-      <div className="mt-5 md:mt-7 mb-8">
-        <h2 className="text-xl md:text-2xl font-display font-bold text-dark-900 mb-1.5">
-          {t(`student.${greetingKey}`, {
-            name: user?.name?.split(' ')[0] || t('student.defaultName'),
-          })}
-        </h2>
-        <p className="student-greeting-tagline">{t('student.trainToday')}</p>
-      </div>
+    <div className="student-home pb-20 md:pb-0">
+      <section className="student-home__cockpit student-home__reveal" aria-label={t('student.today')}>
+        <div className="student-home__cockpit-grid" aria-hidden />
+        <div className="student-home__cockpit-scan" aria-hidden />
+        <div className="student-home__cockpit-glow" aria-hidden />
 
-      {/* Today's Info */}
-      <div
-        className={`student-today-animated card-modern relative overflow-hidden p-5 mb-6 border-2 transition-all duration-300 ${
-          todayCompleted
-            ? 'student-today-animated--done border-emerald-200 shadow-medium'
-            : 'border-blue-100'
-        }`}
-      >
-        <div className="student-today-animated__bg" aria-hidden />
-        <div className="student-today-animated__blob student-today-animated__blob--a" aria-hidden />
-        <div className="student-today-animated__blob student-today-animated__blob--b" aria-hidden />
-
-        <div className="student-today-animated__content">
-        <div className="flex items-center gap-2.5 mb-3">
-          {todayCompleted ? (
-            <div className="w-9 h-9 rounded-full bg-emerald-500 flex items-center justify-center">
-              <CheckCircle className="w-5 h-5 text-white" />
-            </div>
-          ) : (
-            <Clock className="w-5 h-5 text-blue-600" />
-          )}
-          <h3 className="text-base font-display font-bold text-dark-900">{t('student.today')}</h3>
-        </div>
-        <p className="text-base md:text-lg font-display font-bold text-dark-900 mb-1 capitalize">
-          {new Date().toLocaleDateString(appLocaleToDateLocale(i18n.language), {
-            weekday: 'long',
-            day: 'numeric',
-            month: 'long',
-          })}
-        </p>
-        {todayCompleted ? (
-          <p className="text-emerald-700 font-semibold text-base flex items-center gap-2">
-            <span>{t('student.todayWorkoutDone')}</span>
-            <span className="text-xl" aria-hidden>🎉</span>
-          </p>
-        ) : (
-          <p className="text-dark-600 text-sm">
-            {todayWorkout ? t('student.workoutToday') : t('student.restDay')}
-          </p>
-        )}
-        {streakStats !== null && (
-          <div className="mt-4 pt-4 border-t border-dark-200/60 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <span className="text-2xl" aria-hidden>🔥</span>
-              <div>
-                <p className="text-dark-900 font-bold text-lg leading-tight">{streakStats.streak}</p>
-                <p className="text-dark-500 text-xs font-medium">{t('student.streakDays')}</p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => navigate('/student/evolucao')}
-              className="student-evolution-link"
-              aria-label={t('student.viewEvolution')}
-            >
-              <span className="student-evolution-link__text">{t('student.evolutionLinkLabel')}</span>
-              <ChevronRight className="student-evolution-link__chevron h-4 w-4" strokeWidth={2.25} aria-hidden />
-            </button>
+        <div className="student-home__cockpit-inner">
+          <h1 className="student-home__greeting">
+            {t(`student.${greetingKey}`, {
+              name: user?.name?.split(' ')[0] || t('student.defaultName'),
+            })}
+          </h1>
+          <div className="student-home__cockpit-foot">
+            <p className="student-home__tagline">{tagline}</p>
+            <span className={`student-home__status-pill student-home__status-pill--${missionStatus}`}>
+              <span className="student-home__status-dot" aria-hidden />
+              {statusLabel}
+            </span>
           </div>
-        )}
         </div>
-      </div>
+      </section>
 
-      <div className="flex justify-center pb-5">
-        <StudentPersonalWhatsappLink />
+      <section className="student-home__bento student-home__reveal student-home__reveal--delay-1" aria-label={t('student.weekSummary')}>
+        <button
+          type="button"
+          onClick={() => navigate('/student/treinos')}
+          className="student-home__tile student-home__tile--date student-home__chrono"
+          aria-label={t('student.homeWeekRailAria', {
+            done: weekCompletedCount,
+            total: weekScheduledCount,
+          })}
+        >
+          <div className="student-home__chrono-head">
+            <div className="min-w-0">
+              <span className="student-home__tile-label">{t('student.weekSummary')}</span>
+              <p className="student-home__chrono-progress tabular-nums">
+                {t('student.homeWeekProgress', {
+                  done: weekCompletedCount,
+                  total: weekScheduledCount,
+                })}
+              </p>
+            </div>
+            <div className="student-home__chrono-today">
+              <span className="student-home__chrono-badge">{t('student.today')}</span>
+              <span className="student-home__chrono-day tabular-nums">{todayMeta.day}</span>
+              <span className="student-home__chrono-month">{todayMeta.month}</span>
+            </div>
+          </div>
+
+          <div className="student-home__week-rail" aria-hidden>
+            {weekPulse.map((day) => (
+              <div
+                key={day.value}
+                className={[
+                  'student-home__week-cell',
+                  day.isCompleted ? 'student-home__week-cell--done' : '',
+                  !day.isCompleted && day.isScheduled ? 'student-home__week-cell--scheduled' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+              >
+                <span className="student-home__week-dot" />
+                <span className="student-home__week-label">{day.short}</span>
+              </div>
+            ))}
+          </div>
+
+          <div className="student-home__week-meter" aria-hidden>
+            <div
+              className="student-home__week-meter-fill"
+              style={{ width: `${weekProgressPct}%` }}
+            />
+          </div>
+        </button>
+
+        <article className="student-home__tile student-home__tile--streak">
+          <span className="student-home__tile-label">{t('student.streakDays')}</span>
+          <div className="student-home__tile-streak">
+            <Flame className="student-home__tile-streak-icon" strokeWidth={2.25} aria-hidden />
+            <span className="student-home__tile-value tabular-nums">{streakStats?.streak ?? 0}</span>
+          </div>
+        </article>
+
+        <button
+          type="button"
+          onClick={() => navigate('/student/evolucao')}
+          className="student-home__tile student-home__tile--action"
+          aria-label={`${t('student.viewEvolution')} — ${t('student.evolutionMotivationLevel', { level: evolutionLevel.levelNumber })}`}
+        >
+          <ChevronRight className="student-home__tile-chevron" strokeWidth={2.5} aria-hidden />
+          <span className="student-home__tile-label">{t('student.evolutionLinkLabel')}</span>
+          <div className="student-home__tile-streak student-home__tile-level">
+            <Award className="student-home__tile-streak-icon" strokeWidth={2.25} aria-hidden />
+            <span className="student-home__tile-level-label">{t('student.homeLevelShort')}</span>
+            <span className="student-home__tile-value tabular-nums">{evolutionLevel.levelNumber}</span>
+          </div>
+        </button>
+      </section>
+
+      <div className="student-home__whatsapp student-home__reveal student-home__reveal--delay-2">
+        <StudentPersonalWhatsappLink className="student-home__whatsapp-btn" />
       </div>
 
       {loading ? (
-        <div className="card-modern p-12 text-center">
-          <div className="animate-spin w-12 h-12 border-4 border-accent-500 border-t-transparent rounded-full mx-auto"></div>
-          <p className="text-dark-500 mt-4">{t('common.loading')}</p>
+        <div className="student-home__mission student-home__mission--loading student-home__reveal student-home__reveal--delay-3">
+          <div className="student-home__loading-ring" aria-hidden />
+          <p className="student-home__loading-text">{t('common.loading')}</p>
         </div>
       ) : todayWorkout ? (
-        <div className="card-modern p-5 md:p-6">
-          {todayCompleted && (
-            <div className="flex justify-end mb-3">
-              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500 text-white text-xs font-semibold shadow-medium">
-                <CheckCircle className="w-3 h-3" />
-                {t('common.completed')}
-              </div>
-            </div>
-          )}
-          <div className="flex flex-col gap-3 mb-4">
-            {!todayCompleted && (
-              <div className="flex justify-end">
-                <button
-                  onClick={() =>
-                    onStartFocusMode({
-                      ...todayWorkout,
-                      exercises: sortExercisesBySectionOrder(
-                        todayWorkout.exercises || [],
-                        todayWorkout.sectionOrder
-                      ),
-                    })
-                  }
-                  className="btn-primary inline-flex items-center justify-center gap-1.5 text-sm py-2 px-4"
-                >
-                  <Play className="w-3.5 h-3.5 shrink-0" />
-                  {t('student.start')}
-                </button>
-              </div>
-            )}
+        <section
+          className={`student-home__mission student-home__mission--workout student-home__reveal student-home__reveal--delay-3 ${
+            todayCompleted ? 'student-home__mission--done' : ''
+          }`}
+        >
+          <div className="student-home__mission-head">
             <div className="min-w-0 flex-1">
-              <h3 className="text-xl font-display font-bold text-dark-900 mb-0.5 truncate" title={todayWorkout.name}>
+              <span className="student-home__mission-eyebrow">{t('student.workoutToday')}</span>
+              <h2 className="student-home__mission-title truncate" title={todayWorkout.name}>
                 {todayWorkout.name}
-              </h3>
+              </h2>
               {todayWorkout.description && (
-                <p className="text-dark-600 text-sm line-clamp-2" title={todayWorkout.description}>
-                  {todayWorkout.description}
+                <p className="student-home__mission-desc line-clamp-2">{todayWorkout.description}</p>
+              )}
+            </div>
+            {todayCompleted && (
+              <span className="student-home__done-badge">
+                <CheckCircle className="h-3.5 w-3.5" aria-hidden />
+                {t('common.completed')}
+              </span>
+            )}
+          </div>
+
+          <div className="student-home__mission-stats">
+            <div className="student-home__stat-chip">
+              <Dumbbell className="h-4 w-4 shrink-0" aria-hidden />
+              <span>{t('student.exerciseCount', { count: todayWorkout.exercises?.length || 0 })}</span>
+            </div>
+            <div className="student-home__stat-chip">
+              <Clock className="h-4 w-4 shrink-0" aria-hidden />
+              <span className="capitalize">{todayMeta.weekdayShort}</span>
+            </div>
+          </div>
+
+          {!todayCompleted && (
+            <button
+              type="button"
+              onClick={() =>
+                onStartFocusMode({
+                  ...todayWorkout,
+                  exercises: sortExercisesBySectionOrder(
+                    todayWorkout.exercises || [],
+                    todayWorkout.sectionOrder
+                  ),
+                })
+              }
+              className="student-home__cta"
+            >
+              <Play className="h-5 w-5 fill-current" aria-hidden />
+              {t('student.start')}
+            </button>
+          )}
+
+          {todayWorkout.exercises && todayWorkout.exercises.length > 0 && (
+            <div className="student-home__exercise-list">
+              <ul className="student-home__exercise-rows">
+                {todayWorkout.exercises.slice(0, 4).map((exercise, idx) => (
+                  <li key={exercise.id ?? idx}>
+                    <button
+                      type="button"
+                      onClick={() => setFocusedExercise(exercise)}
+                      className="student-home__exercise-row"
+                    >
+                      <span className="student-home__exercise-index tabular-nums">{String(idx + 1).padStart(2, '0')}</span>
+                      <span className="student-home__exercise-name truncate">{exercise.name}</span>
+                      <span className="student-home__exercise-meta tabular-nums">
+                        {exercise.sets}×{exercise.reps}
+                      </span>
+                      <ChevronRight className="h-4 w-4 shrink-0 opacity-40" aria-hidden />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {todayWorkout.exercises.length > 4 && (
+                <p className="student-home__exercise-more">
+                  + {t('student.moreExercises', { count: todayWorkout.exercises.length - 4 })}
                 </p>
               )}
             </div>
-          </div>
+          )}
 
-          <div className="bg-gradient-to-br from-blue-50 to-accent-50 rounded-xl p-3 mb-4">
-            <div className="flex items-center gap-2 text-dark-700">
-              <Dumbbell className="w-4 h-4" />
-              <span className="text-sm font-semibold">
-                {t('student.exerciseCount', { count: todayWorkout.exercises?.length || 0 })}
-              </span>
-            </div>
-          </div>
-
-          <div className="space-y-2.5">
-            {todayWorkout.exercises?.slice(0, 3).map((exercise, idx) => (
-              <div
-                key={exercise.id ?? idx}
-                role="button"
-                tabIndex={0}
-                onClick={() => setFocusedExercise(exercise)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setFocusedExercise(exercise);
-                  }
-                }}
-                className="bg-dark-50 rounded-lg p-3 flex items-center gap-2.5 cursor-pointer hover:bg-dark-100 hover:shadow-soft transition-all border-2 border-transparent hover:border-accent-200"
-              >
-                <div className="w-7 h-7 bg-gradient-accent text-white rounded-lg flex items-center justify-center text-sm font-bold flex-shrink-0">
-                  {idx + 1}
-                </div>
-                <div className="flex-1 min-w-0">
-                  {exercise.imageUrl && (
-                    <div className="rounded-lg overflow-hidden border border-dark-200 bg-dark-100 mb-1.5">
-                      <img src={resolveAssetUrl(exercise.imageUrl) || exercise.imageUrl} alt={exercise.name} className="w-full h-auto max-h-28 object-contain" />
-                    </div>
-                  )}
-                  <p className="font-semibold text-sm text-dark-900">{exercise.name}</p>
-                  <p className="text-xs text-dark-600">
-                    {exercise.sets}x{exercise.reps}
-                    {exercise.weight && ` • ${exercise.weight}`}
-                  </p>
-                </div>
-                <ChevronRight className="w-4 h-4 text-dark-400 flex-shrink-0" />
-              </div>
-            ))}
-            {todayWorkout.exercises && todayWorkout.exercises.length > 3 && (
-              <p className="text-sm text-dark-500 text-center pt-2">
-                + {t('student.moreExercises', { count: todayWorkout.exercises.length - 3 })}
-              </p>
-            )}
-          </div>
-
-          {/* Modal focado no exercício (Home) */}
           {focusedExercise && (
             <div
               className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-fadeIn"
@@ -1098,26 +1209,24 @@ function StudentDashboardHome({
               </div>
             </div>
           )}
-        </div>
+        </section>
       ) : (
-        <div className="card-modern p-12 text-center">
-          <div className="w-14 h-14 bg-gradient-to-br from-accent-50 to-orange-100 rounded-xl flex items-center justify-center mx-auto mb-4 shadow-soft">
-            <Moon className="w-7 h-7 text-accent-600" />
+        <section className="student-home__mission student-home__mission--rest student-home__reveal student-home__reveal--delay-3">
+          <div className="student-home__rest-visual" aria-hidden>
+            <div className="student-home__rest-ring" />
+            <Moon className="student-home__rest-icon h-8 w-8" strokeWidth={1.75} />
           </div>
-          <h3 className="text-xl font-display font-bold text-dark-900 mb-2">
-            {t('student.noWorkoutTodayTitle')}
-          </h3>
-          <p className="text-dark-500 text-sm mb-4 max-w-md mx-auto">
-            {t('student.noWorkoutTodayDesc')}
-          </p>
+          <h2 className="student-home__mission-title">{t('student.noWorkoutTodayTitle')}</h2>
+          <p className="student-home__mission-desc">{t('student.noWorkoutTodayDesc')}</p>
           <button
+            type="button"
             onClick={() => navigate('/student/treinos')}
-            className="btn-primary inline-flex items-center gap-1.5 text-sm py-2 px-4"
+            className="student-home__cta student-home__cta--secondary"
           >
-            <Calendar className="w-4 h-4" />
+            <Calendar className="h-5 w-5" aria-hidden />
             {t('student.viewAllWorkouts')}
           </button>
-        </div>
+        </section>
       )}
     </div>
   );
@@ -1299,9 +1408,8 @@ function WorkoutDetailCard({
     () => {
       const orderedCategories = normalizeSectionOrder(workout.sectionOrder);
       return orderedCategories
-        .map((category, orderIndex) => ({
+        .map((category) => ({
           category,
-          topicNumber: orderIndex + 1,
           title: t(getSectionTitleKey(category, 'student')),
           exercises: sortedExercises.filter((exercise) => exerciseCategoryOf(exercise) === category),
         }))
@@ -1362,11 +1470,19 @@ function WorkoutDetailCard({
 
       {sortedExercises.length > 0 && (
         <div className="p-4 md:p-5 space-y-6">
-          {exerciseSections.map((section) => (
+          {exerciseSections.map((section) => {
+            const SectionIcon = FOCUS_TOPIC_ICONS[section.category];
+            return (
             <div key={section.category}>
               <div className="mb-3 flex items-center justify-between gap-2">
-                <h5 className="text-base font-display font-bold text-dark-900">
-                  {section.topicNumber}. {section.title}
+                <h5 className="flex items-center gap-2 text-base font-display font-bold text-dark-900">
+                  <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-accent-100 text-accent-600">
+                    <SectionIcon
+                      className="h-3.5 w-3.5"
+                      strokeWidth={section.category === 'STRETCHING' ? 1.85 : 2}
+                    />
+                  </span>
+                  {section.title}
                 </h5>
                 <span className="text-xs font-semibold text-dark-400">
                   {t('student.exerciseCount', { count: section.exercises.length })}
@@ -1376,6 +1492,7 @@ function WorkoutDetailCard({
               <div className="space-y-3">
                 {section.exercises.map((exercise) => {
                   const idx = sortedExercises.indexOf(exercise);
+                  const PlaceholderIcon = FOCUS_TOPIC_ICONS[section.category];
                   const imageSrc = exercise.imageUrl
                     ? resolveAssetUrl(exercise.imageUrl) || exercise.imageUrl
                     : null;
@@ -1398,14 +1515,13 @@ function WorkoutDetailCard({
                     {imageSrc ? (
                       <img src={imageSrc} alt={exercise.name} className="h-full w-full object-cover" />
                     ) : (
-                      <div className="flex h-full w-full flex-col items-center justify-center bg-accent-50">
-                        <span className="text-lg font-display font-bold text-accent-600">{idx + 1}</span>
-                        <Dumbbell className="mt-1 h-4 w-4 text-accent-400" />
+                      <div className="flex h-full w-full items-center justify-center bg-accent-50">
+                        <PlaceholderIcon
+                          className="h-7 w-7 text-accent-500"
+                          strokeWidth={section.category === 'STRETCHING' ? 1.85 : 2}
+                        />
                       </div>
                     )}
-                    <span className="absolute left-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-lg bg-accent-500 text-xs font-bold text-white shadow-medium">
-                      {idx + 1}
-                    </span>
                   </div>
 
                   <div className="min-w-0 flex-1">
@@ -1463,7 +1579,8 @@ function WorkoutDetailCard({
                 })}
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -1743,7 +1860,7 @@ function StudentPerfilPage() {
         </div>
       </div>
 
-      <div className="mt-6">
+      <div className="mt-3">
         <AccountDeletionSection userType="student" onDelete={() => setShowDeleteAccount(true)} />
       </div>
 

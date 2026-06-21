@@ -40,8 +40,6 @@ export function StudentViewPreview({ personalName, logoUrl, theme, onClose }: Pr
         </div>
 
         <div className="p-4 bg-dark-50">
-          <p className="text-xs text-dark-500 mb-3 text-center">{t('preview.simulationHint')}</p>
-
           <div
             className="student-app-layout student-brand-preview mx-auto w-full max-w-[280px] rounded-[1.75rem] border-[6px] border-dark-800 bg-white overflow-hidden shadow-2xl"
             style={brandThemeToCssVars(theme)}
@@ -49,7 +47,7 @@ export function StudentViewPreview({ personalName, logoUrl, theme, onClose }: Pr
             <header className="student-brand-header border-b px-4 py-3 flex flex-col items-center gap-2">
               {logoSrc ? (
                 <div className="w-14 h-14 rounded-full border-2 border-white bg-white overflow-hidden shadow-medium ring-1 ring-dark-100/80">
-                  <img src={logoSrc} alt="" className="w-full h-full object-contain p-1.5" />
+                  <img src={logoSrc} alt="" className="w-full h-full object-cover" />
                 </div>
               ) : (
                 <div className="w-14 h-14 rounded-full student-brand-avatar flex items-center justify-center text-white font-bold text-xl shadow-medium">

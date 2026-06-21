@@ -122,43 +122,60 @@ export function SubscriptionPanel({ isPro, onProActivated }: Props) {
 
   if (loading) {
     return (
-      <div className="flex items-center gap-2 text-dark-500 text-sm py-2">
-        <Loader2 className="w-4 h-4 animate-spin" />
-        {t('subscription.loadingPlan')}
+      <div className="rounded-xl border-2 border-dark-200 bg-dark-50/50 p-5">
+        <div className="flex items-center gap-2 text-dark-500 text-sm py-2">
+          <Loader2 className="w-4 h-4 animate-spin" />
+          {t('subscription.loadingPlan')}
+        </div>
       </div>
     );
   }
 
   if (isPro) {
     return (
-      <div className="space-y-4">
+      <div className="rounded-xl border-2 border-dark-200 bg-dark-50/50 p-5 space-y-4">
         <div className="flex items-center gap-2">
           <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-amber-100 text-amber-600">
             <Crown className="w-4 h-4" />
           </span>
-          <span className="font-display font-bold text-amber-800">{t('subscription.proActive')}</span>
+          <h5 className="font-display font-bold text-amber-800">{t('subscription.proActive')}</h5>
         </div>
-        <p className="text-amber-700/90 text-sm">{t('subscription.proActiveDesc')}</p>
-        {status?.storeSubscriptionId && (
-          <p className="text-xs text-dark-400">{t('subscription.linkedToStore')}</p>
-        )}
-        <button
-          type="button"
-          onClick={openManageSubscriptions}
-          disabled={actionLoading}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-amber-300 bg-white text-amber-900 text-sm font-semibold hover:bg-amber-50 transition-colors disabled:opacity-60"
-        >
-          {actionLoading ? (
-            <Loader2 className="w-4 h-4 animate-spin" />
-          ) : (
-            <ExternalLink className="w-4 h-4" />
+        <ul className="space-y-2 text-sm text-dark-600">
+          <li className="flex items-center gap-2">
+            <span className="text-emerald-500">✓</span> {t('subscription.unlimitedStudents')}
+          </li>
+          <li className="flex items-center gap-2">
+            <span className="text-emerald-500">✓</span> {t('personal.benefitWorkouts')}
+          </li>
+          <li className="flex items-center gap-2">
+            <span className="text-emerald-500">✓</span> {t('personal.benefitEvolution')}
+          </li>
+          <li className="flex items-center gap-2">
+            <span className="text-emerald-500">✓</span> {t('personal.benefitMessages')}
+          </li>
+        </ul>
+
+        <div className="space-y-4 border-t border-dark-200 pt-4">
+          {status?.storeSubscriptionId && (
+            <p className="text-xs text-dark-400">{t('subscription.linkedToStore')}</p>
           )}
-          {t('subscription.manageOrCancel')}
-        </button>
-        <p className="text-xs text-dark-500">{t(storePlatformKey('subscription.cancelNote'))}</p>
-        <SubscriptionLegalDisclosure />
-        {message && <p className="text-sm text-emerald-700">{message}</p>}
-        {error && <p className="text-sm text-red-600">{error}</p>}
+          <button
+            type="button"
+            onClick={openManageSubscriptions}
+            disabled={actionLoading}
+            className="inline-flex w-full items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-amber-300 bg-white text-amber-900 text-sm font-semibold hover:bg-amber-50 transition-colors disabled:opacity-60 sm:w-auto"
+          >
+            {actionLoading ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <ExternalLink className="w-4 h-4" />
+            )}
+            {t('subscription.manageOrCancel')}
+          </button>
+          <SubscriptionLegalDisclosure />
+          {message && <p className="text-sm text-emerald-700">{message}</p>}
+          {error && <p className="text-sm text-red-600">{error}</p>}
+        </div>
       </div>
     );
   }

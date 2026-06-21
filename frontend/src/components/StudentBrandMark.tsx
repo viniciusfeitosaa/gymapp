@@ -73,7 +73,11 @@ export function StudentBrandMark({
     <div
       className={`${sizes.box} shrink-0 ${shape} border-2 border-white bg-white flex items-center justify-center overflow-hidden shadow-medium ring-1 ring-dark-100/80`}
     >
-      <img src={logoSrc} alt="" className={`w-full h-full object-contain ${sizes.img}`} />
+      <img
+        src={logoSrc}
+        alt=""
+        className={`w-full h-full ${sizes.round ? 'object-cover' : `object-contain ${sizes.img}`}`}
+      />
     </div>
   ) : rawName ? (
     <div
