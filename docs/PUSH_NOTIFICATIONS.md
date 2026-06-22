@@ -2,6 +2,8 @@
 
 Guia de configuração para push nativo (iOS + Android) via **Firebase Cloud Messaging (FCM)** e `@capacitor/push-notifications`.
 
+> **Login SSO do aluno** usa o **mesmo projeto Firebase**. Após configurar FCM, complete também o checklist em [`STUDENT_SSO_PRODUCTION.md`](./STUDENT_SSO_PRODUCTION.md) (Auth Google/Apple, `VITE_FIREBASE_*`, deep links).
+
 ## Pré-requisitos
 
 - Bundle ID unificado: **`com.mygymcode.app`** (iOS e Android)

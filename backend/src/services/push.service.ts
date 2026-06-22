@@ -1,31 +1,18 @@
 import admin from 'firebase-admin';
+import { getFirebaseAdmin, isFirebaseConfigured } from '../config/firebaseAdmin';
 
 let initialized = false;
 
 function initFirebase(): boolean {
   if (initialized) return true;
-
-  const projectId = process.env.FIREBASE_PROJECT_ID;
-  const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
-  const privateKey = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n');
-
-  if (!projectId || !clientEmail || !privateKey) {
-    return false;
-  }
-
-  admin.initializeApp({
-    credential: admin.credential.cert({
-      projectId,
-      clientEmail,
-      privateKey,
-    }),
-  });
+  const app = getFirebaseAdmin();
+  if (!app) return false;
   initialized = true;
   return true;
 }
 
 export function isPushConfigured(): boolean {
-  return initFirebase();
+  return isFirebaseConfigured() && initFirebase();
 }
 
 const INVALID_TOKEN_CODES = new Set([

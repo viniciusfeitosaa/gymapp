@@ -1011,6 +1011,7 @@ type SubscriptionInfo = {
 
 function AlunosPage() {
   const { t } = useTranslation();
+  const { user } = useAuth();
   const [students, setStudents] = useState<Student[]>([]);
   const [subscription, setSubscription] = useState<SubscriptionInfo | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
@@ -1135,6 +1136,7 @@ function AlunosPage() {
               <StudentCard 
                 key={student.id} 
                 student={student}
+                personalId={user?.id ?? ''}
                 togglingBlock={togglingBlockId === student.id}
                 onToggleTrainingBlock={(blocked) => handleToggleTrainingBlock(student, blocked)}
                 onEdit={() => setStudentToEdit(student)}
@@ -1215,12 +1217,14 @@ function StudentTrainingDaysBadges({
 
 function StudentCard({
   student,
+  personalId,
   onEdit,
   onDelete,
   onToggleTrainingBlock,
   togglingBlock,
 }: {
   student: Student;
+  personalId: string;
   onEdit: () => void;
   onDelete: () => void;
   onToggleTrainingBlock: (blocked: boolean) => void;
@@ -1238,10 +1242,11 @@ function StudentCard({
 
   const shareLoginLink = () => {
     const baseUrl = import.meta.env.VITE_APP_URL || window.location.origin;
-    const url = `${baseUrl.replace(/\/$/, '')}/login?code=${encodeURIComponent(student.accessCode)}&tipo=aluno`;
+    const url = `${baseUrl.replace(/\/$/, '')}/vincular?personal_id=${encodeURIComponent(personalId)}`;
     const text = t('personal.studentCard.shareMessage', {
       name: student.name.split(' ')[0],
       url,
+      code: student.accessCode,
     });
     const onlyDigits = student.phone?.replace(/\D/g, '') ?? '';
     const phoneWithCountry = onlyDigits.startsWith('55') ? onlyDigits : `55${onlyDigits}`;

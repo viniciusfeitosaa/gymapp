@@ -17,6 +17,7 @@ export interface User {
   trainingDays?: string[];
   paymentDueDay?: number | null;
   isTrainingBlocked?: boolean;
+  activationStatus?: StudentActivationStatus;
   personalTrainer?: {
     id: string;
     name: string;
@@ -101,3 +102,5 @@ export interface ProgressRecord {
 }
 
 export type UserType = 'personal' | 'student';
+
+export type StudentActivationStatus = 'PENDING' | 'ACTIVE';

@@ -54,11 +54,20 @@ model PasswordResetToken {
   @@map("password_reset_tokens")
 }
 
+enum StudentActivationStatus {
+  PENDING
+  ACTIVE
+}
+
 // Modelo para Alunos
 model Student {
   id              String   @id @default(uuid())
   name            String
   accessCode      String   @unique // Código: 4 números + 1 letra maiúscula (ex: A1234, 1A234)
+  firebaseUid     String?  @unique
+  authProvider    String?  // google | apple
+  activationStatus StudentActivationStatus @default(PENDING)
+  linkedAt        DateTime?
   phone           String?
   email           String?
   birthDate       DateTime?

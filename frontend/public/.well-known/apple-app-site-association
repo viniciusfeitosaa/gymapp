@@ -1,0 +1,11 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [
+      {
+        "appID": "SUBSTITUA_SEU_APPLE_TEAM_ID.com.mygymcode.app",
+        "paths": ["/vincular", "/vincular/*"]
+      }
+    ]
+  }
+}

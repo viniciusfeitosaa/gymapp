@@ -27,7 +27,26 @@
     "signIn": "Sign in",
     "signingIn": "Signing in...",
     "noAccount": "Don't have an account?",
-    "registerHere": "Sign up here"
+    "registerHere": "Sign up here",
+    "studentSsoHint": "Sign in with your Google or Apple account",
+    "continueWithGoogle": "Continue with Google",
+    "continueWithApple": "Continue with Apple",
+    "studentBindAfterSso": "Next, you'll enter the 5-digit code from your trainer.",
+    "ssoNotConfigured": "Social login is not configured. Contact support.",
+    "ssoError": "Could not complete social sign-in."
+  },
+  "activation": {
+    "title": "Link your account",
+    "subtitle": "Enter the 5-digit code your trainer sent you",
+    "linkAccount": "Link account",
+    "linking": "Linking...",
+    "confirmTransfer": "Confirm trainer change"
+  },
+  "vincular": {
+    "title": "Welcome to Gym Code",
+    "subtitle": "Sign in and link your account to your personal trainer",
+    "continue": "Continue",
+    "alreadyHaveAccount": "I already have an account — sign in"
   },
   "forgotPassword": {
     "title": "Forgot password",
@@ -211,7 +230,7 @@
       "paymentPending": "Pending?",
       "workoutBlocked": "Workout blocked",
       "programAdjustmentPending": "Adjustment pending",
-      "shareMessage": "Hi {{name}}! Access your workout area on Gym Code. Use this link to sign in with your code already filled in: {{url}}"
+      "shareMessage": "Hi {{name}}! Download Gym Code and link your account: {{url}} — your access code: {{code}}"
     },
     "workouts": {
       "title": "Workout Management",

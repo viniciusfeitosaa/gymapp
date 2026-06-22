@@ -6,11 +6,11 @@ import { dashboardPathForUserType } from '../lib/authRedirect';
 import { User, Lock, Sparkles, Eye, EyeOff } from 'lucide-react';
 import { GymCodeIcon } from '../components/GymCodeIcon';
 import { LanguagePicker } from '../components/LanguagePicker';
-
-const STUDENT_LOCKOUT_MINUTES = 5;
-const STUDENT_LOCKOUT_MS = STUDENT_LOCKOUT_MINUTES * 60 * 1000;
-const STUDENT_BLOCKED_UNTIL_KEY = 'studentLoginBlockedUntil';
-const MAX_STUDENT_ATTEMPTS = 2;
+import {
+  isFirebaseAuthConfigured,
+  signInWithApple,
+  signInWithGoogle,
+} from '../lib/firebaseAuth';
 
 export default function LoginPage() {
   const { t } = useTranslation();
@@ -19,98 +19,62 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [accessCode, setAccessCode] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [failedStudentAttempts, setFailedStudentAttempts] = useState(0);
-  const [studentBlockedUntil, setStudentBlockedUntil] = useState<number | null>(null);
+  const [ssoLoading, setSsoLoading] = useState<'google' | 'apple' | null>(null);
 
-  const { login, loginStudent, isAuthenticated, userType: authUserType, loading: authLoading } = useAuth();
+  const {
+    login,
+    loginStudentWithSso,
+    isAuthenticated,
+    userType: authUserType,
+    activationStatus,
+    loading: authLoading,
+  } = useAuth();
   const navigate = useNavigate();
-
-  const lockoutMessage = t('errors.tooManyAttempts');
 
   useEffect(() => {
     if (authLoading || !isAuthenticated || !authUserType) return;
-    navigate(dashboardPathForUserType(authUserType), { replace: true });
-  }, [authLoading, isAuthenticated, authUserType, navigate]);
+    navigate(dashboardPathForUserType(authUserType, activationStatus), { replace: true });
+  }, [authLoading, isAuthenticated, authUserType, activationStatus, navigate]);
 
   useEffect(() => {
-    const code = searchParams.get('code');
     const tipo = searchParams.get('tipo');
-    if (code && (tipo === 'aluno' || /^[A-Z0-9]{5}$/i.test(code))) {
+    if (tipo === 'aluno' || tipo === 'student') {
       setUserType('student');
-      setAccessCode(code.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5));
     }
   }, [searchParams]);
 
-  const isStudentBlocked =
-    studentBlockedUntil !== null && Date.now() < studentBlockedUntil;
-
-  useEffect(() => {
-    if (userType !== 'student') return;
-    const stored = sessionStorage.getItem(STUDENT_BLOCKED_UNTIL_KEY);
-    if (!stored) return;
-    const until = Number(stored);
-    if (until > Date.now()) {
-      setStudentBlockedUntil(until);
-      setError(lockoutMessage);
-    } else {
-      sessionStorage.removeItem(STUDENT_BLOCKED_UNTIL_KEY);
-      setStudentBlockedUntil(null);
-    }
-  }, [userType, lockoutMessage]);
-
-  useEffect(() => {
-    if (!studentBlockedUntil || studentBlockedUntil <= Date.now()) return;
-    const timer = setInterval(() => {
-      if (Date.now() >= studentBlockedUntil) {
-        setStudentBlockedUntil(null);
-        setError('');
-        sessionStorage.removeItem(STUDENT_BLOCKED_UNTIL_KEY);
-        clearInterval(timer);
-      }
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [studentBlockedUntil]);
-
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handlePersonalSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setLoading(true);
-
     try {
-      if (userType === 'personal') {
-        await login(email, password, 'personal');
-        navigate('/personal/home', { replace: true });
-      } else if (userType === 'student') {
-        if (isStudentBlocked) {
-          setError(lockoutMessage);
-          setLoading(false);
-          return;
-        }
-        await loginStudent(accessCode);
-        setFailedStudentAttempts(0);
-        setStudentBlockedUntil(null);
-        sessionStorage.removeItem(STUDENT_BLOCKED_UNTIL_KEY);
-        navigate('/student/dashboard', { replace: true });
-      }
+      await login(email, password, 'personal');
+      navigate('/personal/home', { replace: true });
     } catch (err: unknown) {
-      const message =
-        (err as { message?: string })?.message || t('errors.invalidCode');
-      setError(message);
-      if (userType === 'student') {
-        const nextAttempts = failedStudentAttempts + 1;
-        setFailedStudentAttempts(nextAttempts);
-        if (nextAttempts >= MAX_STUDENT_ATTEMPTS) {
-          const until = Date.now() + STUDENT_LOCKOUT_MS;
-          setStudentBlockedUntil(until);
-          sessionStorage.setItem(STUDENT_BLOCKED_UNTIL_KEY, String(until));
-          setError(lockoutMessage);
-        }
-      }
+      setError((err as { message?: string })?.message || t('errors.invalidCode'));
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleStudentSso = async (provider: 'google' | 'apple') => {
+    if (!isFirebaseAuthConfigured()) {
+      setError(t('login.ssoNotConfigured'));
+      return;
+    }
+    setError('');
+    setSsoLoading(provider);
+    try {
+      const { idToken, provider: authProvider } =
+        provider === 'google' ? await signInWithGoogle() : await signInWithApple();
+      const status = await loginStudentWithSso(idToken, authProvider);
+      navigate(dashboardPathForUserType('student', status), { replace: true });
+    } catch (err: unknown) {
+      setError((err as { message?: string })?.message || t('login.ssoError'));
+    } finally {
+      setSsoLoading(null);
     }
   };
 
@@ -130,7 +94,6 @@ export default function LoginPage() {
         <div className="absolute bottom-10 right-5 w-64 h-64 md:w-96 md:h-96 bg-accent-500/20 rounded-full blur-3xl" />
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 md:w-[600px] md:h-[600px] bg-primary-600/10 rounded-full blur-3xl" />
       </div>
-
       <div className="w-full max-w-md relative px-4">{children}</div>
     </div>
   );
@@ -139,76 +102,72 @@ export default function LoginPage() {
     return loginShell(
       loginCard(
         <>
-        <div className="text-center mb-6 md:mb-10">
-          <div className="inline-flex items-center justify-center w-14 h-14 md:w-20 md:h-20 bg-gradient-accent rounded-xl md:rounded-2xl mb-4 md:mb-6 shadow-medium">
-            <GymCodeIcon size={40} className="text-white md:w-10 md:h-10" />
+          <div className="text-center mb-6 md:mb-10">
+            <div className="inline-flex items-center justify-center w-14 h-14 md:w-20 md:h-20 bg-gradient-accent rounded-xl md:rounded-2xl mb-4 md:mb-6 shadow-medium">
+              <GymCodeIcon size={40} className="text-white md:w-10 md:h-10" />
+            </div>
+            <h1 className="text-2xl md:text-4xl font-display font-bold text-white mb-2 md:mb-3">
+              Gym<span className="bg-gradient-accent bg-clip-text text-transparent">Code</span>
+            </h1>
+            <p className="text-slate-300 text-sm md:text-lg">{t('login.tagline')}</p>
+            <div className="flex items-center justify-center gap-2 mt-3 md:mt-4">
+              <Sparkles className="w-3 h-3 md:w-4 md:h-4 text-accent-400" />
+              <p className="text-slate-400 text-xs md:text-sm">{t('login.chooseProfile')}</p>
+            </div>
           </div>
-          <h1 className="text-2xl md:text-4xl font-display font-bold text-white mb-2 md:mb-3">
-            Gym<span className="bg-gradient-accent bg-clip-text text-transparent">Code</span>
-          </h1>
-          <p className="text-slate-300 text-sm md:text-lg">{t('login.tagline')}</p>
-          <div className="flex items-center justify-center gap-2 mt-3 md:mt-4">
-            <Sparkles className="w-3 h-3 md:w-4 md:h-4 text-accent-400" />
-            <p className="text-slate-400 text-xs md:text-sm">{t('login.chooseProfile')}</p>
-          </div>
-        </div>
 
-        <div className="space-y-3 md:space-y-4">
-          <button
-            onClick={() => setUserType('personal')}
-            className="group w-full flex items-center justify-between px-4 py-3 md:px-8 md:py-5 bg-gradient-accent text-white rounded-xl hover:shadow-strong transform hover:-translate-y-1 transition-all duration-300 font-display font-semibold text-base md:text-lg relative overflow-hidden"
-          >
-            <div className="flex items-center gap-3 md:gap-4 relative z-10">
-              <div className="w-10 h-10 md:w-12 md:h-12 bg-white/20 rounded-lg md:rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform">
-                <User className="w-5 h-5 md:w-6 md:h-6" />
-              </div>
-              <div className="text-left">
-                <div className="text-sm md:text-base">{t('login.personalTrainer')}</div>
-                <div className="text-xs font-normal opacity-90 hidden sm:block">
-                  {t('login.personalSubtitle')}
+          <div className="space-y-3 md:space-y-4">
+            <button
+              onClick={() => setUserType('personal')}
+              className="group w-full flex items-center justify-between px-4 py-3 md:px-8 md:py-5 bg-gradient-accent text-white rounded-xl hover:shadow-strong transform hover:-translate-y-1 transition-all duration-300 font-display font-semibold text-base md:text-lg relative overflow-hidden"
+            >
+              <div className="flex items-center gap-3 md:gap-4 relative z-10">
+                <div className="w-10 h-10 md:w-12 md:h-12 bg-white/20 rounded-lg md:rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform">
+                  <User className="w-5 h-5 md:w-6 md:h-6" />
+                </div>
+                <div className="text-left">
+                  <div className="text-sm md:text-base">{t('login.personalTrainer')}</div>
+                  <div className="text-xs font-normal opacity-90 hidden sm:block">
+                    {t('login.personalSubtitle')}
+                  </div>
                 </div>
               </div>
-            </div>
-            <div className="text-xl md:text-2xl group-hover:translate-x-1 transition-transform">→</div>
-            <div className="absolute inset-0 bg-gradient-to-r from-accent-600/0 via-accent-400/20 to-accent-600/0 translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-700" />
-          </button>
+              <div className="text-xl md:text-2xl group-hover:translate-x-1 transition-transform">→</div>
+            </button>
 
-          <button
-            onClick={() => setUserType('student')}
-            className="group w-full flex items-center justify-between px-4 py-3 md:px-8 md:py-5 bg-dark-700/50 backdrop-blur-sm text-white rounded-xl hover:bg-dark-700 hover:shadow-medium transform hover:-translate-y-1 transition-all duration-300 font-display font-semibold text-base md:text-lg border border-dark-600"
-          >
-            <div className="flex items-center gap-3 md:gap-4">
-              <div className="w-10 h-10 md:w-12 md:h-12 bg-white/10 rounded-lg md:rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform">
-                <GymCodeIcon size={24} className="text-white" />
-              </div>
-              <div className="text-left">
-                <div className="text-sm md:text-base">{t('login.student')}</div>
-                <div className="text-xs font-normal opacity-75 hidden sm:block">
-                  {t('login.studentSubtitle')}
+            <button
+              onClick={() => setUserType('student')}
+              className="group w-full flex items-center justify-between px-4 py-3 md:px-8 md:py-5 bg-dark-700/50 backdrop-blur-sm text-white rounded-xl hover:bg-dark-700 hover:shadow-medium transform hover:-translate-y-1 transition-all duration-300 font-display font-semibold text-base md:text-lg border border-dark-600"
+            >
+              <div className="flex items-center gap-3 md:gap-4">
+                <div className="w-10 h-10 md:w-12 md:h-12 bg-white/10 rounded-lg md:rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform">
+                  <GymCodeIcon size={24} className="text-white" />
+                </div>
+                <div className="text-left">
+                  <div className="text-sm md:text-base">{t('login.student')}</div>
+                  <div className="text-xs font-normal opacity-75 hidden sm:block">
+                    {t('login.studentSubtitle')}
+                  </div>
                 </div>
               </div>
-            </div>
-            <div className="text-xl md:text-2xl group-hover:translate-x-1 transition-transform">→</div>
-          </button>
-        </div>
+              <div className="text-xl md:text-2xl group-hover:translate-x-1 transition-transform">→</div>
+            </button>
+          </div>
         </>
       )
     );
   }
 
-  const isWaitError = error.includes(t('errors.waitBlocked')) || isStudentBlocked;
-
   return loginShell(
     loginCard(
       <>
-      <div className="text-center mb-6 md:mb-8">
-        <div className="inline-flex items-center justify-center w-12 h-12 md:w-16 md:h-16 bg-gradient-accent rounded-xl md:rounded-2xl mb-4 md:mb-5 shadow-medium">
-          <GymCodeIcon size={32} className="text-white" />
-        </div>
-        <h1 className="text-xl md:text-3xl font-display font-bold text-white mb-2">
-          {userType === 'personal' ? t('login.personalArea') : t('login.studentArea')}
-        </h1>
-        {!(userType === 'student' && error) && (
+        <div className="text-center mb-6 md:mb-8">
+          <div className="inline-flex items-center justify-center w-12 h-12 md:w-16 md:h-16 bg-gradient-accent rounded-xl md:rounded-2xl mb-4 md:mb-5 shadow-medium">
+            <GymCodeIcon size={32} className="text-white" />
+          </div>
+          <h1 className="text-xl md:text-3xl font-display font-bold text-white mb-2">
+            {userType === 'personal' ? t('login.personalArea') : t('login.studentArea')}
+          </h1>
           <button
             type="button"
             onClick={() => setUserType(null)}
@@ -216,24 +175,16 @@ export default function LoginPage() {
           >
             ← {t('login.backToGymCode')}
           </button>
-        )}
-      </div>
+        </div>
 
-      <form onSubmit={handleSubmit} className="space-y-4 md:space-y-6">
-        {error && !(userType === 'student' && (isWaitError || isStudentBlocked)) && (
-          <div
-            className={`px-3 py-2 md:px-4 md:py-3 rounded-xl backdrop-blur-sm text-xs md:text-sm ${
-              isWaitError
-                ? 'bg-amber-500/10 border border-amber-500/30 text-amber-400'
-                : 'bg-red-500/10 border border-red-500/30 text-red-400'
-            }`}
-          >
+        {error && (
+          <div className="mb-4 px-3 py-2 md:px-4 md:py-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-xs md:text-sm">
             {error}
           </div>
         )}
 
         {userType === 'personal' ? (
-          <>
+          <form onSubmit={handlePersonalSubmit} className="space-y-4 md:space-y-6">
             <div>
               <label className="block text-xs md:text-sm font-semibold text-dark-200 mb-2">
                 {t('login.email')}
@@ -287,65 +238,81 @@ export default function LoginPage() {
                 </button>
               </div>
             </div>
-          </>
-        ) : isWaitError ? (
-          <div className="rounded-xl border-2 border-amber-500/40 bg-amber-500/10 p-4 md:p-5 text-center">
-            <p className="text-sm font-semibold text-amber-400 mb-1">{t('login.blockedTitle')}</p>
-            <p className="text-xs text-amber-200/90">{error || lockoutMessage}</p>
-            <p className="text-xs text-slate-500 mt-2">{t('login.tryAgainIn5Min')}</p>
-          </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="btn-primary w-full disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {loading ? t('login.signingIn') : t('login.signIn')}
+            </button>
+
+            <div className="text-center pt-2">
+              <p className="text-xs md:text-sm text-slate-300">
+                {t('login.noAccount')}{' '}
+                <Link
+                  to="/register"
+                  className="text-accent-400 hover:text-accent-300 font-semibold transition-colors"
+                >
+                  {t('login.registerHere')}
+                </Link>
+              </p>
+            </div>
+          </form>
         ) : (
-          <div>
-            <label className="block text-xs md:text-sm font-semibold text-dark-200 mb-2 text-center">
-              {t('login.accessCode')}
-            </label>
-            <input
-              type="text"
-              value={accessCode}
-              onChange={(e) =>
-                setAccessCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5))
-              }
-              className="w-full px-3 md:px-4 py-3 md:py-4 bg-dark-800/50 border-2 border-dark-700 rounded-xl focus:border-accent-500 focus:ring-4 focus:ring-accent-500/20 outline-none text-center text-2xl md:text-3xl font-bold tracking-[0.2em] md:tracking-[0.4em] text-white placeholder:text-slate-600 placeholder:tracking-[0.2em] md:placeholder:tracking-[0.4em]"
-              placeholder="A1234"
-              maxLength={5}
-              required
-            />
-            <p className="text-xs text-slate-400 text-center mt-2">{t('login.accessCodeHint')}</p>
-            {error && (
-              <p className="text-xs text-slate-500 text-center mt-1">{t('login.accessCodeAttempts')}</p>
-            )}
+          <div className="space-y-3 md:space-y-4">
+            <p className="text-sm text-slate-400 text-center mb-2">{t('login.studentSsoHint')}</p>
+
+            <button
+              type="button"
+              disabled={!!ssoLoading}
+              onClick={() => void handleStudentSso('google')}
+              className="w-full flex items-center justify-center gap-3 px-4 py-3.5 bg-white text-slate-900 rounded-xl font-semibold hover:bg-slate-100 transition-colors disabled:opacity-50"
+            >
+              {ssoLoading === 'google' ? (
+                <span className="w-5 h-5 border-2 border-slate-400/30 border-t-slate-900 rounded-full animate-spin" />
+              ) : (
+                <svg className="w-5 h-5" viewBox="0 0 24 24" aria-hidden>
+                  <path
+                    fill="#4285F4"
+                    d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+                  />
+                  <path
+                    fill="#EA4335"
+                    d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+                  />
+                </svg>
+              )}
+              {t('login.continueWithGoogle')}
+            </button>
+
+            <button
+              type="button"
+              disabled={!!ssoLoading}
+              onClick={() => void handleStudentSso('apple')}
+              className="w-full flex items-center justify-center gap-3 px-4 py-3.5 bg-black text-white rounded-xl font-semibold border border-dark-600 hover:bg-dark-900 transition-colors disabled:opacity-50"
+            >
+              {ssoLoading === 'apple' ? (
+                <span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+              ) : (
+                <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+                  <path d="M17.05 20.28c-.98.95-2.05.88-3.08.4-1.09-.5-2.08-.48-3.24 0-1.44.62-2.2.44-3.06-.4C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8 1.18-.24 2.31-.93 3.57-.84 1.54.12 2.7.72 3.46 1.84-3.12 1.87-2.38 5.98.48 7.13-.57 1.5-1.31 2.99-2.54 4.09l.01-.01zM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.34 4.5-3.74 4.25z" />
+                </svg>
+              )}
+              {t('login.continueWithApple')}
+            </button>
+
+            <p className="text-xs text-slate-500 text-center pt-2">{t('login.studentBindAfterSso')}</p>
           </div>
         )}
-
-        <button
-          type="submit"
-          disabled={loading || (userType === 'student' && (isWaitError || isStudentBlocked))}
-          className="btn-primary w-full disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none"
-        >
-          {loading ? (
-            <span className="flex items-center justify-center gap-2">
-              <div className="w-4 h-4 md:w-5 md:h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-              {t('login.signingIn')}
-            </span>
-          ) : (
-            t('login.signIn')
-          )}
-        </button>
-
-        {userType === 'personal' && (
-          <div className="text-center pt-2">
-            <p className="text-xs md:text-sm text-slate-300">
-              {t('login.noAccount')}{' '}
-              <Link
-                to="/register"
-                className="text-accent-400 hover:text-accent-300 font-semibold transition-colors"
-              >
-                {t('login.registerHere')}
-              </Link>
-            </p>
-          </div>
-        )}
-      </form>
       </>
     )
   );

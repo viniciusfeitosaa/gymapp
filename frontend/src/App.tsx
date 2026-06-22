@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { AuthProvider } from './contexts/AuthContext';
 import { applyNativeSafeAreas } from './lib/applyNativeSafeAreas';
 import { isCapacitorApp } from './lib/capacitorApp';
+import { initDeepLinkListener } from './lib/deepLink';
 import LoginPage from './pages/LoginPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
@@ -11,6 +12,8 @@ import PrivacyPolicyPage from './pages/PrivacyPolicyPage';
 import TermsOfUsePage from './pages/TermsOfUsePage';
 import PersonalDashboard from './pages/PersonalDashboard';
 import StudentDashboard from './pages/StudentDashboard';
+import StudentActivationPage from './pages/StudentActivationPage';
+import VincularPage from './pages/VincularPage';
 import ProtectedRoute from './components/ProtectedRoute';
 import { HomeRoute } from './components/HomeRoute';
 import { AuthNavigationHandler } from './components/AuthNavigationHandler';
@@ -21,6 +24,9 @@ function App() {
     if (isCapacitorApp()) {
       applyNativeSafeAreas();
     }
+    void initDeepLinkListener(() => {
+      /* personal_id armazenado em sessionStorage */
+    });
   }, []);
 
   return (
@@ -31,11 +37,21 @@ function App() {
         <Routes>
           <Route path="/" element={<HomeRoute />} />
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/vincular" element={<VincularPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/privacidade" element={<PrivacyPolicyPage />} />
           <Route path="/termos" element={<TermsOfUsePage />} />
+
+          <Route
+            path="/student/ativacao"
+            element={
+              <ProtectedRoute userType="student" pendingStudentOnly>
+                <StudentActivationPage />
+              </ProtectedRoute>
+            }
+          />
 
           <Route
             path="/personal/*"
@@ -49,7 +65,7 @@ function App() {
           <Route
             path="/student/*"
             element={
-              <ProtectedRoute userType="student">
+              <ProtectedRoute userType="student" requireActiveStudent>
                 <StudentDashboard />
               </ProtectedRoute>
             }

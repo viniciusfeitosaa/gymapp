@@ -1,0 +1,64 @@
+import { useEffect } from 'react';
+import { useNavigate, useSearchParams, Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { GymCodeIcon } from '../components/GymCodeIcon';
+import { LanguagePicker } from '../components/LanguagePicker';
+import { parsePersonalIdFromUrl, storePendingPersonalId } from '../lib/deepLink';
+
+export default function VincularPage() {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+
+  useEffect(() => {
+    const fromQuery = searchParams.get('personal_id') ?? searchParams.get('personalId');
+    const id = fromQuery && /^[0-9a-f-]{36}$/i.test(fromQuery) ? fromQuery : null;
+    if (id) {
+      storePendingPersonalId(id);
+    } else {
+      const fromUrl = parsePersonalIdFromUrl(window.location.href);
+      if (fromUrl) storePendingPersonalId(fromUrl);
+    }
+  }, [searchParams]);
+
+  const handleContinue = () => {
+    navigate('/login?tipo=aluno', { replace: true });
+  };
+
+  return (
+    <div className="min-h-screen w-full overflow-x-hidden bg-gradient-dark flex items-center justify-center p-3 md:p-4 relative">
+      <div className="absolute inset-0 overflow-hidden pointer-events-none">
+        <div className="absolute top-10 left-5 w-48 h-48 bg-primary-500/20 rounded-full blur-3xl" />
+        <div className="absolute bottom-10 right-5 w-64 h-64 bg-accent-500/20 rounded-full blur-3xl" />
+      </div>
+
+      <div className="w-full max-w-md relative px-4">
+        <div className="glass-effect rounded-2xl shadow-strong p-6 md:p-10 border border-white/10 relative">
+          <div className="absolute top-4 right-4 z-30">
+            <LanguagePicker />
+          </div>
+
+          <div className="text-center mb-8">
+            <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-accent rounded-2xl mb-4 shadow-medium">
+              <GymCodeIcon size={36} className="text-white" />
+            </div>
+            <h1 className="text-2xl md:text-3xl font-display font-bold text-white mb-2">
+              {t('vincular.title')}
+            </h1>
+            <p className="text-sm text-slate-400">{t('vincular.subtitle')}</p>
+          </div>
+
+          <button type="button" onClick={handleContinue} className="btn-primary w-full mb-4">
+            {t('vincular.continue')}
+          </button>
+
+          <p className="text-center text-xs text-slate-500">
+            <Link to="/login" className="text-accent-400 hover:text-accent-300">
+              {t('vincular.alreadyHaveAccount')}
+            </Link>
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}

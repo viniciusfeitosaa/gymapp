@@ -4,6 +4,8 @@ import crypto from 'crypto';
 import { prisma } from '../config/database';
 import { z } from 'zod';
 import { signAuthToken } from '../utils/authToken';
+import { verifyFirebaseIdToken } from '../utils/firebaseAuth';
+import { AuthRequest } from '../middlewares/auth.middleware';
 import { buildPasswordResetEmail, isEmailConfigured, sendMail } from '../services/email.service';
 
 // Schemas de validação
@@ -25,8 +27,15 @@ const loginPersonalSchema = z.object({
   password: z.string().min(1, 'Senha é obrigatória'),
 });
 
-const loginStudentSchema = z.object({
-  accessCode: z.string().length(5, 'Código deve ter 5 caracteres (4 números + 1 letra)'),
+const studentSsoSchema = z.object({
+  idToken: z.string().min(20, 'Token de autenticação inválido'),
+});
+
+const studentBindSchema = z.object({
+  accessCode: z.string().length(5, 'Código deve ter 5 caracteres'),
+  personalId: z.string().uuid().optional(),
+  confirmTransfer: z.boolean().optional(),
+  authProvider: z.enum(['google', 'apple']).optional(),
 });
 
 const forgotPasswordSchema = z.object({
@@ -94,6 +103,42 @@ function recordFailedAttempt(key: string): void {
 
 function clearLockout(key: string): void {
   loginLockout.delete(key);
+}
+
+const studentPersonalSelect = {
+  id: true,
+  name: true,
+  phone: true,
+  logoUrl: true,
+  brandPrimaryColor: true,
+  brandSecondaryColor: true,
+} as const;
+
+function serializeStudentUser(student: {
+  id: string;
+  name: string;
+  trainingDays: string[];
+  paymentDueDay: number | null;
+  isTrainingBlocked: boolean;
+  activationStatus: string;
+  personalTrainer: {
+    id: string;
+    name: string;
+    phone: string | null;
+    logoUrl: string | null;
+    brandPrimaryColor: string | null;
+    brandSecondaryColor: string | null;
+  };
+}) {
+  return {
+    id: student.id,
+    name: student.name,
+    trainingDays: student.trainingDays,
+    paymentDueDay: student.paymentDueDay,
+    isTrainingBlocked: student.isTrainingBlocked,
+    activationStatus: student.activationStatus,
+    personalTrainer: student.personalTrainer,
+  };
 }
 
 export class AuthController {
@@ -224,37 +269,98 @@ export class AuthController {
     }
   }
 
-  // Login de Aluno (código: 4 números + 1 letra maiúscula)
-  async loginStudent(req: Request, res: Response) {
+  // SSO do aluno (Google / Apple via Firebase)
+  async studentSso(req: Request, res: Response) {
     try {
-      const data = loginStudentSchema.parse(req.body);
-      const ip = getClientIp(req);
-      const lockKey = `student:${ip}`;
+      const { idToken } = studentSsoSchema.parse(req.body);
+      const verified = await verifyFirebaseIdToken(idToken);
 
+      const student = await prisma.student.findUnique({
+        where: { firebaseUid: verified.uid },
+        include: { personalTrainer: { select: studentPersonalSelect } },
+      });
+
+      if (student?.activationStatus === 'ACTIVE') {
+        const token = signAuthToken({
+          userId: student.id,
+          userType: 'student',
+          activationStatus: 'ACTIVE',
+          firebaseUid: verified.uid,
+        });
+        return res.json({
+          message: 'Login realizado com sucesso!',
+          activationStatus: 'ACTIVE',
+          authProvider: verified.provider,
+          user: serializeStudentUser(student),
+          token,
+        });
+      }
+
+      if (student) {
+        const token = signAuthToken({
+          userId: student.id,
+          userType: 'student',
+          activationStatus: 'PENDING',
+          firebaseUid: verified.uid,
+        });
+        return res.json({
+          message: 'Informe o código do seu personal para concluir o vínculo.',
+          activationStatus: 'PENDING',
+          authProvider: verified.provider,
+          user: serializeStudentUser(student),
+          token,
+        });
+      }
+
+      const token = signAuthToken({
+        userId: '',
+        userType: 'student',
+        activationStatus: 'PENDING',
+        firebaseUid: verified.uid,
+      });
+
+      res.json({
+        message: 'Informe o código do seu personal para concluir o vínculo.',
+        activationStatus: 'PENDING',
+        authProvider: verified.provider,
+        user: null,
+        token,
+      });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: error.errors[0].message });
+      }
+      if (error instanceof Error && error.message === 'FIREBASE_NOT_CONFIGURED') {
+        return res.status(503).json({ error: 'Autenticação social indisponível no servidor.' });
+      }
+      console.error('Student SSO error:', error);
+      res.status(401).json({ error: 'Não foi possível validar o login social.' });
+    }
+  }
+
+  // Vincula Firebase UID ao registro do aluno via código de 5 dígitos
+  async studentBind(req: AuthRequest, res: Response) {
+    try {
+      const data = studentBindSchema.parse(req.body);
+      const firebaseUid = req.firebaseUid;
+      if (!firebaseUid) {
+        return res.status(401).json({ error: 'Sessão inválida. Faça login novamente.' });
+      }
+
+      const ip = getClientIp(req);
+      const lockKey = `student-bind:${ip}`;
       const lock = isLockedOut(lockKey);
       if (lock.locked && lock.remainingMs !== undefined) {
         const minutes = Math.ceil(lock.remainingMs / 60000);
         return res.status(429).json({
-          error: 'Muitas tentativas de login. Aguarde 5 minutos para tentar novamente.',
+          error: 'Muitas tentativas. Aguarde 5 minutos para tentar novamente.',
           lockoutMinutes: minutes,
         });
       }
 
-      // Buscar aluno pelo código
       const student = await prisma.student.findUnique({
         where: { accessCode: data.accessCode.toUpperCase() },
-        include: {
-          personalTrainer: {
-            select: {
-              id: true,
-              name: true,
-              phone: true,
-              logoUrl: true,
-              brandPrimaryColor: true,
-              brandSecondaryColor: true,
-            },
-          },
-        },
+        include: { personalTrainer: { select: studentPersonalSelect } },
       });
 
       if (!student) {
@@ -262,29 +368,72 @@ export class AuthController {
         return res.status(400).json({ error: 'Código inválido' });
       }
 
+      if (data.personalId && student.personalTrainerId !== data.personalId) {
+        recordFailedAttempt(lockKey);
+        return res.status(400).json({
+          error: 'Este código não pertence ao personal do convite.',
+          code: 'PERSONAL_MISMATCH',
+        });
+      }
+
+      const existingByUid = await prisma.student.findUnique({
+        where: { firebaseUid },
+      });
+
+      if (existingByUid && existingByUid.id !== student.id) {
+        if (!data.confirmTransfer) {
+          return res.status(409).json({
+            error: 'Sua conta já está vinculada a outro código. Confirme para trocar de vínculo.',
+            code: 'TRANSFER_REQUIRED',
+          });
+        }
+        await prisma.student.update({
+          where: { id: existingByUid.id },
+          data: { firebaseUid: null, activationStatus: 'PENDING' },
+        });
+      }
+
+      if (student.firebaseUid && student.firebaseUid !== firebaseUid) {
+        return res.status(409).json({
+          error: 'Este código já está vinculado a outra conta.',
+          code: 'CODE_ALREADY_BOUND',
+        });
+      }
+
       clearLockout(lockKey);
 
-      // Gerar token JWT
-      const token = signAuthToken({ userId: student.id, userType: 'student' });
+      const provider = data.authProvider ?? student.authProvider ?? 'google';
+
+      const updated = await prisma.student.update({
+        where: { id: student.id },
+        data: {
+          firebaseUid,
+          authProvider: provider,
+          activationStatus: 'ACTIVE',
+          linkedAt: new Date(),
+        },
+        include: { personalTrainer: { select: studentPersonalSelect } },
+      });
+
+      const token = signAuthToken({
+        userId: updated.id,
+        userType: 'student',
+        activationStatus: 'ACTIVE',
+        firebaseUid,
+      });
 
       res.json({
-        message: 'Login realizado com sucesso!',
-        user: {
-          id: student.id,
-          name: student.name,
-          trainingDays: student.trainingDays,
-          paymentDueDay: student.paymentDueDay,
-          isTrainingBlocked: student.isTrainingBlocked,
-          personalTrainer: student.personalTrainer,
-        },
+        message: 'Conta vinculada com sucesso!',
+        activationStatus: 'ACTIVE',
+        user: serializeStudentUser(updated),
         token,
       });
     } catch (error) {
       if (error instanceof z.ZodError) {
         return res.status(400).json({ error: error.errors[0].message });
       }
-      console.error('Student login error:', error);
-      res.status(500).json({ error: 'Erro ao fazer login' });
+      console.error('Student bind error:', error);
+      res.status(500).json({ error: 'Erro ao vincular conta' });
     }
   }
 

@@ -27,7 +27,26 @@
     "signIn": "Entrar",
     "signingIn": "Entrando...",
     "noAccount": "Não tem cadastro?",
-    "registerHere": "Cadastre-se aqui"
+    "registerHere": "Cadastre-se aqui",
+    "studentSsoHint": "Entre com sua conta Google ou Apple",
+    "continueWithGoogle": "Continuar com Google",
+    "continueWithApple": "Continuar com Apple",
+    "studentBindAfterSso": "Na próxima etapa você informará o código de 5 dígitos do seu personal.",
+    "ssoNotConfigured": "Login social não configurado. Contate o suporte.",
+    "ssoError": "Não foi possível concluir o login social."
+  },
+  "activation": {
+    "title": "Vincular sua conta",
+    "subtitle": "Informe o código de 5 dígitos que seu personal enviou",
+    "linkAccount": "Vincular conta",
+    "linking": "Vinculando...",
+    "confirmTransfer": "Confirmar troca de personal"
+  },
+  "vincular": {
+    "title": "Bem-vindo ao Gym Code",
+    "subtitle": "Faça login e vincule sua conta ao seu personal trainer",
+    "continue": "Continuar",
+    "alreadyHaveAccount": "Já tenho conta — fazer login"
   },
   "forgotPassword": {
     "title": "Esqueci minha senha",
@@ -604,7 +623,7 @@
       "paymentPending": "Pendente?",
       "workoutBlocked": "Treino bloqueado",
       "programAdjustmentPending": "Ajuste pendente",
-      "shareMessage": "Olá {{name}}! Acesse sua área de treinos no Gym Code. Use este link para entrar com seu código já preenchido: {{url}}"
+      "shareMessage": "Olá {{name}}! Baixe o Gym Code e vincule sua conta: {{url}} — seu código de acesso: {{code}}"
     },
     "workouts": {
       "title": "Gestão de Treinos",
