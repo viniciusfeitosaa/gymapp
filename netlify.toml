@@ -1,10 +1,16 @@
+# LEGADO — produção oficial é o Mac mini (Docker + Cloudflare Tunnel).
+# Este arquivo só existe porque o site Netlify "letsgym" ainda está ligado ao repo.
+# Prefira desconectar o site no painel Netlify após a validação no Mac mini.
+# Ver docs/03-arquitetura/03.03-producao-macmini.md
+
 [build]
   base = "frontend"
-  command = "npm run build"
+  command = "npm ci && npm run build"
   publish = "dist"
 
 [build.environment]
-  NODE_VERSION = "18"
+  NODE_VERSION = "20"
+  NPM_FLAGS = "--legacy-peer-deps"
 
 [[redirects]]
   from = "/api/*"
