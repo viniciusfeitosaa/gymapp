@@ -51,3 +51,17 @@ export function useWeekdayShortMap() {
     [t, i18n.language]
   );
 }
+
+const JS_DAY_TO_WEEKDAY: WeekdayValue[] = [
+  'SUNDAY',
+  'MONDAY',
+  'TUESDAY',
+  'WEDNESDAY',
+  'THURSDAY',
+  'FRIDAY',
+  'SATURDAY',
+];
+
+export function getTodayWeekday(): WeekdayValue {
+  return JS_DAY_TO_WEEKDAY[new Date().getDay()];
+}

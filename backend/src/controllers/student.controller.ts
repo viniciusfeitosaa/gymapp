@@ -2,6 +2,16 @@ import { Response } from 'express';
 import { prisma } from '../config/database';
 import { AuthRequest } from '../middlewares/auth.middleware';
 import { z } from 'zod';
+import {
+  clearWorkoutProgramPendingFields,
+  processExpiredWorkoutPrograms,
+  shouldClearPendingAfterProgramUpdate,
+} from '../services/workoutProgram.service';
+import { notifyStudentMedicalUpdateAsync } from '../services/notification.service';
+import {
+  deleteMedicalReportFile,
+  saveMedicalReport,
+} from '../utils/medicalReport';
 
 const DELETE_CONFIRMATION = 'EXCLUIR';
 
@@ -18,15 +28,30 @@ const paymentDueDaySchema = z
   .min(1, 'Dia de pagamento deve ser entre 1 e 31')
   .max(31, 'Dia de pagamento deve ser entre 1 e 31');
 
+const bodyMeasureSchema = z.number().min(0, 'Medida inválida').optional();
+
 const createStudentSchema = z.object({
   name: z.string().min(3, 'Nome deve ter no mínimo 3 caracteres'),
   phone: z.string().optional(),
   email: z.string().email('Email inválido').optional(),
   birthDate: z.string().optional(),
-  weight: z.number().optional(),
-  height: z.number().optional(),
+  weight: bodyMeasureSchema,
+  height: bodyMeasureSchema,
+  bodyFatPercent: z.number().min(0).max(100, '% de gordura inválido').optional(),
+  muscleMassPercent: z.number().min(0).max(100, '% de massa muscular inválido').optional(),
+  chestCm: bodyMeasureSchema,
+  waistCm: bodyMeasureSchema,
+  hipCm: bodyMeasureSchema,
+  rightArmCm: bodyMeasureSchema,
+  leftArmCm: bodyMeasureSchema,
+  rightThighCm: bodyMeasureSchema,
+  leftThighCm: bodyMeasureSchema,
+  rightCalfCm: bodyMeasureSchema,
+  leftCalfCm: bodyMeasureSchema,
   trainingDays: z.array(z.string()).optional(),
   paymentDueDay: paymentDueDaySchema.optional().nullable(),
+  workoutProgramStartDate: z.string().optional().nullable(),
+  workoutProgramEndDate: z.string().optional().nullable(),
 });
 
 const updateStudentSchema = z.object({
@@ -34,14 +59,50 @@ const updateStudentSchema = z.object({
   phone: z.string().optional().nullable(),
   email: z.string().email('Email inválido').optional().nullable(),
   birthDate: z.string().optional().nullable(),
-  weight: z.number().optional().nullable(),
-  height: z.number().optional().nullable(),
+  weight: bodyMeasureSchema.nullable(),
+  height: bodyMeasureSchema.nullable(),
+  bodyFatPercent: z.number().min(0).max(100).optional().nullable(),
+  muscleMassPercent: z.number().min(0).max(100).optional().nullable(),
+  chestCm: bodyMeasureSchema.nullable(),
+  waistCm: bodyMeasureSchema.nullable(),
+  hipCm: bodyMeasureSchema.nullable(),
+  rightArmCm: bodyMeasureSchema.nullable(),
+  leftArmCm: bodyMeasureSchema.nullable(),
+  rightThighCm: bodyMeasureSchema.nullable(),
+  leftThighCm: bodyMeasureSchema.nullable(),
+  rightCalfCm: bodyMeasureSchema.nullable(),
+  leftCalfCm: bodyMeasureSchema.nullable(),
   trainingDays: z.array(z.string()).optional(),
   paymentDueDay: paymentDueDaySchema.optional().nullable(),
-});
+  workoutProgramStartDate: z.string().optional().nullable(),
+  workoutProgramEndDate: z.string().optional().nullable(),
+}).refine(
+  (data) => {
+    if (data.workoutProgramStartDate && data.workoutProgramEndDate) {
+      return new Date(data.workoutProgramEndDate) >= new Date(data.workoutProgramStartDate);
+    }
+    return true;
+  },
+  { message: 'Data de fim deve ser igual ou posterior à data de início', path: ['workoutProgramEndDate'] }
+);
 
 const trainingBlockSchema = z.object({
   isTrainingBlocked: z.boolean(),
+});
+
+const updateMyProfileSchema = z.object({
+  name: z.string().min(3, 'Nome deve ter no mínimo 3 caracteres').optional(),
+  phone: z.string().optional().nullable(),
+  email: z.string().email('Email inválido').optional().nullable(),
+  birthDate: z.string().optional().nullable(),
+  weight: bodyMeasureSchema.nullable(),
+  height: bodyMeasureSchema.nullable(),
+  medicalConditionNote: z.string().max(2000, 'Texto muito longo').optional().nullable(),
+});
+
+const uploadMedicalReportSchema = z.object({
+  file: z.string().min(1, 'Arquivo obrigatório'),
+  medicalConditionNote: z.string().max(2000, 'Texto muito longo').optional().nullable(),
 });
 
 // Letras maiúsculas A–Z (26). Código: 4 números + 1 letra → 10⁴ × 26 × 5 pos = 1.300.000 combinações
@@ -101,6 +162,17 @@ export class StudentController {
           birthDate: data.birthDate ? new Date(data.birthDate) : undefined,
           weight: data.weight,
           height: data.height,
+          bodyFatPercent: data.bodyFatPercent,
+          muscleMassPercent: data.muscleMassPercent,
+          chestCm: data.chestCm,
+          waistCm: data.waistCm,
+          hipCm: data.hipCm,
+          rightArmCm: data.rightArmCm,
+          leftArmCm: data.leftArmCm,
+          rightThighCm: data.rightThighCm,
+          leftThighCm: data.leftThighCm,
+          rightCalfCm: data.rightCalfCm,
+          leftCalfCm: data.leftCalfCm,
           trainingDays: data.trainingDays || [],
           paymentDueDay: data.paymentDueDay ?? undefined,
           accessCode: await this.generateUniqueCode(),
@@ -122,6 +194,8 @@ export class StudentController {
   async getStudents(req: AuthRequest, res: Response) {
     try {
       const personalId = req.userId!;
+
+      await processExpiredWorkoutPrograms(personalId);
 
       const students = await prisma.student.findMany({
         where: { personalTrainerId: personalId },
@@ -207,12 +281,43 @@ export class StudentController {
       }
 
       const data = updateStudentSchema.parse(req.body);
+      const {
+        birthDate,
+        workoutProgramStartDate,
+        workoutProgramEndDate,
+        ...rest
+      } = data;
+
+      const newStart =
+        workoutProgramStartDate !== undefined
+          ? workoutProgramStartDate
+            ? new Date(workoutProgramStartDate)
+            : null
+          : student.workoutProgramStartDate;
+      const newEnd =
+        workoutProgramEndDate !== undefined
+          ? workoutProgramEndDate
+            ? new Date(workoutProgramEndDate)
+            : null
+          : student.workoutProgramEndDate;
+
+      const pendingUpdate =
+        workoutProgramStartDate !== undefined || workoutProgramEndDate !== undefined
+          ? shouldClearPendingAfterProgramUpdate(newStart, newEnd)
+            ? clearWorkoutProgramPendingFields()
+            : {}
+          : {};
 
       const updatedStudent = await prisma.student.update({
         where: { id },
         data: {
-          ...data,
-          birthDate: data.birthDate ? new Date(data.birthDate) : data.birthDate === null ? null : undefined,
+          ...rest,
+          ...pendingUpdate,
+          birthDate: birthDate !== undefined ? (birthDate ? new Date(birthDate) : null) : undefined,
+          workoutProgramStartDate:
+            workoutProgramStartDate !== undefined ? newStart : undefined,
+          workoutProgramEndDate:
+            workoutProgramEndDate !== undefined ? newEnd : undefined,
         },
       });
 
@@ -226,6 +331,41 @@ export class StudentController {
       }
       console.error('Update student error:', error);
       res.status(500).json({ error: 'Erro ao atualizar aluno' });
+    }
+  }
+
+  // Reiniciar ficha de treinos (remove treinos e limpa período)
+  async resetWorkoutProgram(req: AuthRequest, res: Response) {
+    try {
+      const { id } = req.params;
+      const personalId = req.userId!;
+
+      const student = await prisma.student.findFirst({
+        where: { id, personalTrainerId: personalId },
+      });
+
+      if (!student) {
+        return res.status(404).json({ error: 'Aluno não encontrado' });
+      }
+
+      await prisma.workout.deleteMany({ where: { studentId: id } });
+
+      const updatedStudent = await prisma.student.update({
+        where: { id },
+        data: {
+          workoutProgramStartDate: null,
+          workoutProgramEndDate: null,
+          ...clearWorkoutProgramPendingFields(),
+        },
+      });
+
+      res.json({
+        message: 'Ficha de treinos reiniciada. Defina um novo período e crie os treinos.',
+        student: updatedStudent,
+      });
+    } catch (error) {
+      console.error('Reset workout program error:', error);
+      res.status(500).json({ error: 'Erro ao reiniciar ficha de treinos' });
     }
   }
 
@@ -354,6 +494,202 @@ export class StudentController {
     } catch (error) {
       console.error('Get profile error:', error);
       res.status(500).json({ error: 'Erro ao buscar perfil' });
+    }
+  }
+
+  async updateMyProfile(req: AuthRequest, res: Response) {
+    try {
+      const studentId = req.userId!;
+      const data = updateMyProfileSchema.parse(req.body);
+
+      const existing = await prisma.student.findUnique({
+        where: { id: studentId },
+        select: {
+          id: true,
+          name: true,
+          personalTrainerId: true,
+          medicalConditionNote: true,
+          medicalReportUrl: true,
+        },
+      });
+
+      if (!existing) {
+        return res.status(404).json({ error: 'Perfil não encontrado' });
+      }
+
+      const { birthDate, ...rest } = data;
+      const updatedStudent = await prisma.student.update({
+        where: { id: studentId },
+        data: {
+          ...rest,
+          birthDate: birthDate !== undefined ? (birthDate ? new Date(birthDate) : null) : undefined,
+        },
+        include: {
+          personalTrainer: {
+            select: {
+              id: true,
+              name: true,
+              phone: true,
+              email: true,
+              logoUrl: true,
+              brandPrimaryColor: true,
+              brandSecondaryColor: true,
+            },
+          },
+        },
+      });
+
+      const noteChanged =
+        data.medicalConditionNote !== undefined &&
+        (data.medicalConditionNote?.trim() || '') !== (existing.medicalConditionNote?.trim() || '');
+
+      if (noteChanged && (data.medicalConditionNote?.trim() || existing.medicalReportUrl)) {
+        notifyStudentMedicalUpdateAsync({
+          personalId: existing.personalTrainerId,
+          studentId: existing.id,
+          studentName: updatedStudent.name,
+          hasReport: Boolean(existing.medicalReportUrl),
+          conditionNote: data.medicalConditionNote,
+        });
+      }
+
+      res.json({
+        message: 'Perfil atualizado com sucesso!',
+        student: updatedStudent,
+      });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: error.errors[0].message });
+      }
+      console.error('Update my profile error:', error);
+      res.status(500).json({ error: 'Erro ao atualizar perfil' });
+    }
+  }
+
+  async uploadMyMedicalReport(req: AuthRequest, res: Response) {
+    try {
+      const studentId = req.userId!;
+      const { file, medicalConditionNote } = uploadMedicalReportSchema.parse(req.body);
+
+      const existing = await prisma.student.findUnique({
+        where: { id: studentId },
+        select: {
+          id: true,
+          name: true,
+          personalTrainerId: true,
+          medicalReportUrl: true,
+          medicalConditionNote: true,
+        },
+      });
+
+      if (!existing) {
+        return res.status(404).json({ error: 'Perfil não encontrado' });
+      }
+
+      const newUrl = await saveMedicalReport(studentId, file);
+      await deleteMedicalReportFile(existing.medicalReportUrl);
+
+      const updatedStudent = await prisma.student.update({
+        where: { id: studentId },
+        data: {
+          medicalReportUrl: newUrl,
+          medicalReportUpdatedAt: new Date(),
+          ...(medicalConditionNote !== undefined
+            ? { medicalConditionNote: medicalConditionNote?.trim() || null }
+            : {}),
+        },
+        include: {
+          personalTrainer: {
+            select: {
+              id: true,
+              name: true,
+              phone: true,
+              email: true,
+              logoUrl: true,
+              brandPrimaryColor: true,
+              brandSecondaryColor: true,
+            },
+          },
+        },
+      });
+
+      notifyStudentMedicalUpdateAsync({
+        personalId: existing.personalTrainerId,
+        studentId: existing.id,
+        studentName: updatedStudent.name,
+        hasReport: true,
+        conditionNote:
+          medicalConditionNote !== undefined
+            ? medicalConditionNote
+            : updatedStudent.medicalConditionNote,
+      });
+
+      res.json({
+        message: 'Laudo enviado com sucesso!',
+        student: updatedStudent,
+      });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: error.errors[0].message });
+      }
+      if (error instanceof Error && error.message) {
+        return res.status(400).json({ error: error.message });
+      }
+      console.error('Upload medical report error:', error);
+      res.status(500).json({ error: 'Erro ao enviar laudo' });
+    }
+  }
+
+  async deleteMyMedicalReport(req: AuthRequest, res: Response) {
+    try {
+      const studentId = req.userId!;
+
+      const existing = await prisma.student.findUnique({
+        where: { id: studentId },
+        select: {
+          id: true,
+          medicalReportUrl: true,
+        },
+      });
+
+      if (!existing) {
+        return res.status(404).json({ error: 'Perfil não encontrado' });
+      }
+
+      if (!existing.medicalReportUrl) {
+        return res.status(404).json({ error: 'Nenhum laudo encontrado' });
+      }
+
+      await deleteMedicalReportFile(existing.medicalReportUrl);
+
+      const updatedStudent = await prisma.student.update({
+        where: { id: studentId },
+        data: {
+          medicalReportUrl: null,
+          medicalReportUpdatedAt: null,
+        },
+        include: {
+          personalTrainer: {
+            select: {
+              id: true,
+              name: true,
+              phone: true,
+              email: true,
+              logoUrl: true,
+              brandPrimaryColor: true,
+              brandSecondaryColor: true,
+            },
+          },
+        },
+      });
+
+      res.json({
+        message: 'Laudo excluído com sucesso!',
+        student: updatedStudent,
+      });
+    } catch (error) {
+      console.error('Delete medical report error:', error);
+      res.status(500).json({ error: 'Erro ao excluir laudo' });
     }
   }
 

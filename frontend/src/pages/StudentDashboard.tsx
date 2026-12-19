@@ -1,19 +1,29 @@
-import { useState, useEffect, useRef, useCallback, MutableRefObject, useMemo } from 'react';
+import { useState, useEffect, useRef, useCallback, MutableRefObject, useMemo, type ComponentType, type MouseEvent } from 'react';
 import confetti from 'canvas-confetti';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../contexts/AuthContext';
 import { api } from '../services/api';
-import { LogOut, Dumbbell, Calendar, Activity, Clock, Home, User, ChevronRight, Play, CheckCircle, X } from 'lucide-react';
+import { LogOut, Dumbbell, Calendar, Clock, Home, User, ChevronRight, Play, CheckCircle, X, Timer, HeartPulse, Moon, Flame, Award, type LucideProps } from 'lucide-react';
 import { StudentBrandMark } from '../components/StudentBrandMark';
 import { useStudentBrand } from '../hooks/useStudentBrand';
 import { AccountDeletionSection } from '../components/AccountDeletionSection';
 import { DeleteAccountModal } from '../components/DeleteAccountModal';
 import { StudentTrainingBlocked } from '../components/StudentTrainingBlocked';
+import { StudentEvolutionPage } from '../components/StudentEvolutionPage';
 import { appLocaleToDateLocale } from '../i18n/dateLocale';
-import { useWeekdayShortMap, type WeekdayValue } from '../i18n/useWeekdayOptions';
+import { StudentProfileEditor, type StudentProfileData } from '../components/StudentProfileEditor';
+import { useWeekdayOptions, getTodayWeekday } from '../i18n/useWeekdayOptions';
 import { applyNativeSafeAreas } from '../lib/applyNativeSafeAreas';
 import { resolveAssetUrl } from '../lib/resolveAssetUrl';
+import {
+  exerciseCategoryOf,
+  getSectionTitleKey,
+  normalizeSectionOrder,
+  sortExercisesBySectionOrder,
+  type ExerciseCategory,
+} from '../lib/workoutSections';
+import { getEvolutionMotivation, getMonthlyComparison } from '../lib/workoutEvolution';
 
 interface Exercise {
   id?: string;
@@ -26,6 +36,7 @@ interface Exercise {
   videoUrl?: string;
   imageUrl?: string;
   order: number;
+  category?: string;
 }
 
 interface Workout {
@@ -33,7 +44,221 @@ interface Workout {
   name: string;
   dayOfWeek: string;
   description?: string;
+  sectionOrder?: string[];
   exercises: Exercise[];
+}
+
+function parseRestToSeconds(rest: string): number | null {
+  const trimmed = rest.trim().toLowerCase();
+  if (!trimmed) return null;
+
+  const colonMatch = trimmed.match(/^(\d+)\s*:\s*(\d+)$/);
+  if (colonMatch) {
+    return parseInt(colonMatch[1], 10) * 60 + parseInt(colonMatch[2], 10);
+  }
+
+  const minMatch = trimmed.match(/^(\d+(?:[.,]\d+)?)\s*(?:min|minutos?|m)$/);
+  if (minMatch) {
+    return Math.round(parseFloat(minMatch[1].replace(',', '.')) * 60);
+  }
+
+  const secMatch = trimmed.match(/^(\d+(?:[.,]\d+)?)\s*(?:s|seg|segs|segundos?)?$/);
+  if (secMatch) {
+    return Math.round(parseFloat(secMatch[1].replace(',', '.')));
+  }
+
+  return null;
+}
+
+function formatRestCountdown(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  if (minutes > 0) return `${minutes}:${secs.toString().padStart(2, '0')}`;
+  return `${secs}s`;
+}
+
+function FocusModeRestTimer({
+  rest,
+  timerId,
+  activeTimer,
+  doneFlashId,
+  onStart,
+  onStop,
+  fullWidth = false,
+}: {
+  rest: string;
+  timerId: string;
+  activeTimer: { id: string; remaining: number; total: number; running: boolean } | null;
+  doneFlashId: string | null;
+  onStart: (id: string, seconds: number) => void;
+  onStop: () => void;
+  fullWidth?: boolean;
+}) {
+  const { t } = useTranslation();
+  const totalSeconds = parseRestToSeconds(rest);
+  const isActive = activeTimer?.id === timerId;
+  const isPaused = isActive && !!activeTimer && !activeTimer.running && activeTimer.remaining > 0;
+  const isRunning = isActive && !!activeTimer?.running && activeTimer.remaining > 0;
+  const isDone = doneFlashId === timerId;
+
+  const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation();
+    if (totalSeconds === null) return;
+    if (isRunning) onStop();
+    else onStart(timerId, totalSeconds);
+  };
+
+  if (totalSeconds === null) {
+    return (
+      <div
+        className={`rounded-xl bg-white/10 border border-white/15 px-3 py-2 ${fullWidth ? 'w-full py-3' : ''}`}
+      >
+        <p className="text-[10px] uppercase tracking-wide text-white/60">{t('student.rest')}</p>
+        <p className="text-sm font-bold text-white">{rest}</p>
+      </div>
+    );
+  }
+
+  const progress =
+    isActive && activeTimer && activeTimer.total > 0 && (isRunning || isPaused)
+      ? ((activeTimer.total - activeTimer.remaining) / activeTimer.total) * 100
+      : isDone
+        ? 100
+        : 0;
+
+  const timeLabel = isRunning || isPaused
+    ? formatRestCountdown(activeTimer!.remaining)
+    : rest;
+
+  const actionLabel = isDone
+    ? t('student.restTimerDone')
+    : isRunning
+      ? t('student.stopRestTimer')
+      : isPaused
+        ? t('student.resumeRestTimer')
+        : t('student.startRestTimer');
+
+  const iconWrapClass = isRunning
+    ? 'bg-emerald-500/20 ring-emerald-400/35'
+    : isPaused
+      ? 'bg-amber-500/15 ring-amber-400/30'
+      : 'bg-white/10 ring-white/15';
+
+  const iconClass = isRunning ? 'text-emerald-300' : isPaused ? 'text-amber-300' : 'text-white/70';
+
+  return (
+    <button
+      type="button"
+      onClick={handleClick}
+      className={`relative overflow-hidden rounded-2xl border transition-all active:scale-[0.98] ${
+        fullWidth ? 'w-full px-3 py-2.5' : 'px-3 py-2'
+      } ${
+        isDone
+          ? 'border-emerald-400/40 bg-emerald-500/10'
+          : isRunning
+            ? 'border-emerald-400/45 bg-emerald-500/15 ring-1 ring-emerald-400/25'
+            : isPaused
+              ? 'border-amber-400/40 bg-amber-500/10 ring-1 ring-amber-400/20'
+              : 'border-white/15 bg-white/8 hover:bg-white/12'
+      }`}
+      aria-label={isDone ? t('student.restartRestTimer') : actionLabel}
+    >
+      <div
+        className="pointer-events-none absolute inset-y-0 left-0 bg-emerald-400/20 transition-[width] duration-1000 ease-linear"
+        style={{ width: `${progress}%` }}
+        aria-hidden
+      />
+      <div className="relative flex items-center gap-3">
+        <div
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ring-1 ${iconWrapClass}`}
+        >
+          <Timer className={`h-5 w-5 ${iconClass}`} />
+        </div>
+
+        <div className="min-w-0 flex-1 text-center px-1">
+          <p
+            className={`text-base font-bold leading-tight ${
+              isDone ? 'text-emerald-200' : 'text-white'
+            }`}
+          >
+            {actionLabel}
+          </p>
+        </div>
+
+        <div className="shrink-0 min-w-[3.25rem] text-right">
+          <p
+            className={`text-lg font-bold tabular-nums leading-none ${
+              isPaused ? 'text-amber-200' : isDone ? 'text-emerald-200' : 'text-white'
+            }`}
+          >
+            {timeLabel}
+          </p>
+        </div>
+      </div>
+    </button>
+  );
+}
+
+function FocusStretchingIcon({ className, strokeWidth = 1.85, ...props }: LucideProps) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden
+      {...props}
+    >
+      {/* Espaldar — montantes verticais, degraus horizontais e base */}
+      <path d="M7 4v16" />
+      <path d="M17 4v16" />
+      <path d="M7 6.5h10" />
+      <path d="M7 9.5h10" />
+      <path d="M7 12.5h10" />
+      <path d="M7 15.5h10" />
+      <path d="M6.5 20.5 7 20" />
+      <path d="M17.5 20.5 17 20" />
+    </svg>
+  );
+}
+
+const FOCUS_TOPIC_ICONS: Record<ExerciseCategory, ComponentType<LucideProps>> = {
+  STRENGTH: Dumbbell,
+  STRETCHING: FocusStretchingIcon,
+  AEROBIC: HeartPulse,
+};
+
+function FocusModeTopicHeader({
+  category,
+  title,
+  countLabel,
+}: {
+  category: ExerciseCategory;
+  title: string;
+  countLabel: string;
+}) {
+  const Icon = FOCUS_TOPIC_ICONS[category];
+
+  return (
+    <div
+      className={`focus-mode-topic focus-mode-topic--${category.toLowerCase()}`}
+      aria-label={`${title}, ${countLabel}`}
+    >
+      <div className="focus-mode-topic__glow" aria-hidden />
+      <div className="focus-mode-topic__icon" aria-hidden>
+        <Icon className="h-4 w-4" strokeWidth={1.85} />
+      </div>
+      <div className="focus-mode-topic__body min-w-0 flex-1">
+        <h4 className="focus-mode-topic__label">{title}</h4>
+        <span className="focus-mode-topic__rule" aria-hidden />
+      </div>
+      <span className="focus-mode-topic__count">{countLabel}</span>
+    </div>
+  );
 }
 
 function FocusModeWorkout({
@@ -50,6 +275,44 @@ function FocusModeWorkout({
   const [count, setCount] = useState(3);
   const [finishing, setFinishing] = useState(false);
   const [videoPlayer, setVideoPlayer] = useState<{ embedUrl: string; originalUrl: string } | null>(null);
+  const [restTimer, setRestTimer] = useState<{
+    id: string;
+    remaining: number;
+    total: number;
+    running: boolean;
+  } | null>(null);
+  const [restDoneFlash, setRestDoneFlash] = useState<string | null>(null);
+  const restDoneTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const restIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const sortedExercises = useMemo(
+    () => sortExercisesBySectionOrder(workout.exercises || [], workout.sectionOrder),
+    [workout.exercises, workout.sectionOrder]
+  );
+  const exerciseSections = useMemo(() => {
+    const orderedCategories = normalizeSectionOrder(workout.sectionOrder);
+    return orderedCategories
+      .map((category) => ({
+        category,
+        title: t(getSectionTitleKey(category, 'student')),
+        exercises: sortedExercises.filter((exercise) => exerciseCategoryOf(exercise) === category),
+      }))
+      .filter((section) => section.exercises.length > 0);
+  }, [workout.sectionOrder, sortedExercises, t]);
+
+  const clearRestInterval = useCallback(() => {
+    if (restIntervalRef.current !== null) {
+      clearInterval(restIntervalRef.current);
+      restIntervalRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      clearRestInterval();
+      if (restDoneTimeoutRef.current) clearTimeout(restDoneTimeoutRef.current);
+    };
+  }, [clearRestInterval]);
 
   useEffect(() => {
     if (phase !== 'countdown') return;
@@ -60,6 +323,41 @@ function FocusModeWorkout({
     const timer = setTimeout(() => setCount((c) => c - 1), 1000);
     return () => clearTimeout(timer);
   }, [phase, count]);
+
+  useEffect(() => {
+    clearRestInterval();
+    if (!restTimer?.running || restTimer.remaining <= 0) return;
+
+    restIntervalRef.current = setInterval(() => {
+      setRestTimer((prev) => {
+        if (!prev?.running) return prev;
+        if (prev.remaining <= 1) {
+          clearInterval(restIntervalRef.current!);
+          restIntervalRef.current = null;
+          setRestDoneFlash(prev.id);
+          return null;
+        }
+        return { ...prev, remaining: prev.remaining - 1 };
+      });
+    }, 1000);
+
+    return clearRestInterval;
+  }, [restTimer?.running, restTimer?.id, clearRestInterval]);
+
+  const startRestTimer = useCallback((id: string, seconds: number) => {
+    if (restDoneTimeoutRef.current) clearTimeout(restDoneTimeoutRef.current);
+    setRestDoneFlash(null);
+    setRestTimer((prev) => {
+      if (prev?.id === id && prev.remaining > 0) {
+        return { ...prev, running: true };
+      }
+      return { id, remaining: seconds, total: seconds, running: true };
+    });
+  }, []);
+
+  const stopRestTimer = useCallback(() => {
+    setRestTimer((prev) => (prev?.running ? { ...prev, running: false } : prev));
+  }, []);
 
   const handleFinish = async () => {
     try {
@@ -118,10 +416,22 @@ function FocusModeWorkout({
             )}
           </div>
 
-          <div className="flex-1 overflow-y-auto space-y-5 pr-1">
-            {(workout.exercises || []).map((ex, idx) => (
+          <div className="flex-1 overflow-y-auto space-y-7 pr-1">
+            {exerciseSections.map((section) => (
+              <section key={section.category} className="focus-mode-section-group">
+                <FocusModeTopicHeader
+                  category={section.category}
+                  title={section.title}
+                  countLabel={t('student.exerciseCount', { count: section.exercises.length })}
+                />
+
+                <div className="focus-mode-section-group__list space-y-3">
+                {section.exercises.map((ex, sectionIdx) => {
+              const timerId = `${section.category}-${sectionIdx}-${ex.id ?? ex.name}`;
+
+              return (
+              <div key={ex.id ?? `${section.category}-${sectionIdx}`} className="space-y-3">
               <div
-                key={ex.id ?? idx}
                 className="group relative overflow-hidden rounded-3xl border border-white/20 bg-gradient-to-br from-slate-900/55 via-slate-900/45 to-indigo-900/35 p-5 md:p-6 shadow-2xl shadow-black/25 backdrop-blur-xl"
               >
                 <div className="pointer-events-none absolute inset-0 opacity-80">
@@ -132,7 +442,7 @@ function FocusModeWorkout({
                 <div className="relative z-10">
                   <div className="flex items-start gap-4">
                     <div className="w-12 h-12 rounded-2xl bg-gradient-accent flex items-center justify-center text-white font-bold text-lg flex-shrink-0 shadow-lg shadow-accent-500/30 ring-1 ring-white/35">
-                      {idx + 1}
+                      {sectionIdx + 1}
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-[11px] uppercase tracking-[0.14em] text-white/55 font-semibold">{t('student.exercise')}</p>
@@ -151,12 +461,6 @@ function FocusModeWorkout({
                       <p className="text-[10px] uppercase tracking-wide text-white/60">{t('student.reps')}</p>
                       <p className="text-sm font-bold text-white">{ex.reps}</p>
                     </div>
-                    {ex.rest && (
-                      <div className="rounded-xl bg-white/10 border border-white/15 px-3 py-2">
-                        <p className="text-[10px] uppercase tracking-wide text-white/60">{t('student.rest')}</p>
-                        <p className="text-sm font-bold text-white">{ex.rest}</p>
-                      </div>
-                    )}
                     {ex.weight && (
                       <div className="rounded-xl bg-white/10 border border-white/15 px-3 py-2">
                         <p className="text-[10px] uppercase tracking-wide text-white/60">{t('student.weight')}</p>
@@ -198,6 +502,23 @@ function FocusModeWorkout({
                   </button>
                 )}
               </div>
+
+              {ex.rest && (
+                <FocusModeRestTimer
+                  rest={ex.rest}
+                  timerId={timerId}
+                  activeTimer={restTimer}
+                  doneFlashId={restDoneFlash}
+                  onStart={startRestTimer}
+                  onStop={stopRestTimer}
+                  fullWidth
+                />
+              )}
+              </div>
+              );
+            })}
+                </div>
+              </section>
             ))}
           </div>
 
@@ -267,6 +588,36 @@ function FocusModeWorkout({
   );
 }
 
+function buildPersonalWhatsappUrl(phone: string | null | undefined): string | null {
+  if (!phone) return null;
+  const digits = phone.replace(/\D/g, '');
+  if (digits.length < 10) return null;
+  const number = digits.length <= 11 ? `55${digits}` : digits;
+  return `https://wa.me/${number}`;
+}
+
+function StudentPersonalWhatsappLink({ className = '' }: { className?: string }) {
+  const { t } = useTranslation();
+  const { user } = useAuth();
+  const whatsappUrl = buildPersonalWhatsappUrl(user?.personalTrainer?.phone);
+
+  if (!whatsappUrl) return null;
+
+  return (
+    <a
+      href={whatsappUrl}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={`inline-flex items-center gap-1.5 shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[#128C7E] bg-[#25D366]/8 hover:bg-[#25D366]/14 border border-[#25D366]/20 hover:border-[#25D366]/35 transition-colors ${className}`}
+    >
+      <svg className="w-3.5 h-3.5 shrink-0" fill="currentColor" viewBox="0 0 24 24" aria-hidden>
+        <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/>
+      </svg>
+      {t('student.personalWhatsapp')}
+    </a>
+  );
+}
+
 export default function StudentDashboard() {
   const { t } = useTranslation();
   const { user, updateUser } = useAuth();
@@ -320,11 +671,16 @@ export default function StudentDashboard() {
 
   return (
     <div
-      className="native-app-layout student-app-layout min-h-screen w-full max-w-[100vw] overflow-x-hidden bg-gradient-to-br from-dark-50 via-white to-primary-50"
+      className="native-app-layout student-app-layout student-app-ambient min-h-screen w-full max-w-[100vw] overflow-x-hidden"
       style={themeStyle}
     >
+      <div className="student-app-ambient__backdrop" aria-hidden>
+        <div className="student-app-ambient__orb student-app-ambient__orb--warm" />
+        <div className="student-app-ambient__orb student-app-ambient__orb--cool" />
+        <div className="student-app-ambient__orb student-app-ambient__orb--glow" />
+      </div>
       {/* Header — só marca do personal (white-label) */}
-      <header className="native-app-header student-brand-header backdrop-blur-xl shadow-soft border-b z-50">
+      <header className="native-app-header student-brand-header backdrop-blur-xl border-b z-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 md:py-3">
           <div className="flex items-center justify-center min-h-[5.25rem] sm:min-h-[5.75rem] md:min-h-[6.25rem]">
             <StudentBrandMark
@@ -354,6 +710,7 @@ export default function StudentDashboard() {
         {currentPath === 'treinos' && !trainingBlocked && (
           <StudentTreinosPage onStartFocusMode={setFocusWorkout} refetchLogsRef={refetchLogsRef} />
         )}
+        {currentPath === 'evolucao' && <StudentEvolutionPage />}
         {currentPath === 'perfil' && <StudentPerfilPage />}
       </main>
 
@@ -367,8 +724,8 @@ export default function StudentDashboard() {
       )}
 
       {/* Navegação inferior (mobile e desktop) */}
-      <nav className="native-bottom-nav student-bottom-nav bg-white border-t border-dark-200 shadow-strong z-50 box-border">
-        <div className="student-bottom-nav-inner min-h-[3.5rem]">
+      <nav className="native-bottom-nav student-bottom-nav z-50 box-border">
+        <div className="student-bottom-nav-inner">
           {menuItems.map((item) => {
             const Icon = item.icon;
             const isActive = currentPath === item.id;
@@ -380,9 +737,12 @@ export default function StudentDashboard() {
                 className={`student-bottom-nav-btn ${
                   isActive ? 'student-bottom-nav-btn--active' : ''
                 }`}
+                aria-current={isActive ? 'page' : undefined}
               >
-                <Icon className="w-5 h-5 shrink-0" />
-                <span>{item.label}</span>
+                <span className="student-bottom-nav-btn__icon-wrap">
+                  <Icon className="h-5 w-5 shrink-0" strokeWidth={isActive ? 2.5 : 2} />
+                </span>
+                <span className="student-bottom-nav-btn__label">{item.label}</span>
               </button>
             );
           })}
@@ -431,6 +791,8 @@ function StudentDashboardHome({
   const [loading, setLoading] = useState(true);
   const [focusedExercise, setFocusedExercise] = useState<Exercise | null>(null);
   const [streakStats, setStreakStats] = useState<{ streak: number; points: number; totalWorkouts: number; missedLast7: number } | null>(null);
+  const [weekWorkouts, setWeekWorkouts] = useState<Workout[]>([]);
+  const weekdayOptions = useWeekdayOptions(true);
 
   const loadMyLogs = useCallback(async () => {
     try {
@@ -452,22 +814,34 @@ function StudentDashboardHome({
     }
   }, []);
 
+  const loadWeekWorkouts = useCallback(async () => {
+    try {
+      const response = await api.get('/workouts/my-workouts');
+      setWeekWorkouts(Array.isArray(response.data) ? response.data : []);
+    } catch (error) {
+      console.error('Erro ao carregar treinos da semana:', error);
+      setWeekWorkouts([]);
+    }
+  }, []);
+
   useEffect(() => {
     loadTodayWorkout();
     loadMyLogs();
     loadStreakStats();
-  }, [loadMyLogs, loadStreakStats]);
+    loadWeekWorkouts();
+  }, [loadMyLogs, loadStreakStats, loadWeekWorkouts]);
 
   useEffect(() => {
     const refetch = () => {
       loadMyLogs();
       loadStreakStats();
+      loadWeekWorkouts();
     };
     refetchLogsRef.current = refetch;
     return () => {
       refetchLogsRef.current = () => {};
     };
-  }, [refetchLogsRef, loadMyLogs, loadStreakStats]);
+  }, [refetchLogsRef, loadMyLogs, loadStreakStats, loadWeekWorkouts]);
 
   const loadTodayWorkout = async () => {
     try {
@@ -498,179 +872,253 @@ function StudentDashboardHome({
     return () => clearTimeout(t);
   }, [todayCompleted, todayWorkout]);
 
-  const personalPhone = user?.personalTrainer?.phone;
-  const whatsappUrl = personalPhone
-    ? (() => {
-        const digits = personalPhone.replace(/\D/g, '');
-        if (digits.length < 10) return null;
-        const number = digits.length <= 11 ? '55' + digits : digits;
-        return `https://wa.me/${number}`;
-      })()
-    : null;
+  const greetingKey = useMemo(() => {
+    const hour = new Date().getHours();
+    if (hour >= 5 && hour < 12) return 'greetingMorning';
+    if (hour >= 12 && hour < 18) return 'greetingAfternoon';
+    return 'greetingEvening';
+  }, []);
+
+  const todayMeta = useMemo(() => {
+    const date = new Date();
+    const locale = appLocaleToDateLocale(i18n.language);
+    return {
+      weekdayShort: date.toLocaleDateString(locale, { weekday: 'short' }).replace('.', ''),
+      day: date.getDate(),
+      month: date.toLocaleDateString(locale, { month: 'short' }).replace('.', ''),
+    };
+  }, [i18n.language]);
+
+  const weekPulse = useMemo(() => {
+    const completedDays = new Set(
+      logsThisWeek.map((log) => log.workout?.dayOfWeek).filter(Boolean) as string[]
+    );
+    const scheduledDays = new Set(weekWorkouts.map((workout) => workout.dayOfWeek));
+    return weekdayOptions.map((day) => ({
+      ...day,
+      isCompleted: completedDays.has(day.value),
+      isScheduled: scheduledDays.has(day.value),
+    }));
+  }, [weekdayOptions, logsThisWeek, weekWorkouts]);
+
+  const weekCompletedCount = useMemo(
+    () => new Set(logsThisWeek.map((log) => log.workout?.dayOfWeek).filter(Boolean)).size,
+    [logsThisWeek]
+  );
+  const weekScheduledCount = weekWorkouts.length;
+  const weekProgressPct =
+    weekScheduledCount > 0 ? Math.round((weekCompletedCount / weekScheduledCount) * 100) : 0;
+
+  const evolutionLevel = useMemo(() => {
+    const locale = appLocaleToDateLocale(i18n.language);
+    const monthComparison = getMonthlyComparison(logs, 6, locale);
+    return getEvolutionMotivation(monthComparison, streakStats?.streak ?? 0);
+  }, [logs, streakStats?.streak, i18n.language]);
+
+  const missionStatus = todayCompleted ? 'done' : todayWorkout ? 'active' : 'rest';
+  const statusLabel = todayCompleted
+    ? t('common.completed')
+    : todayWorkout
+      ? t('student.workoutToday')
+      : t('student.restDay');
+  const tagline =
+    missionStatus === 'done'
+      ? t('student.cockpitTaglineDone')
+      : missionStatus === 'active'
+        ? t('student.trainToday')
+        : t('student.cockpitTaglineRest');
 
   return (
-    <div className="pb-20 md:pb-0">
-      <div className="mb-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h2 className="text-xl md:text-2xl font-display font-bold text-dark-900 mb-1.5">
-            {t('student.welcome', {
+    <div className="student-home pb-20 md:pb-0">
+      <section className="student-home__cockpit student-home__reveal" aria-label={t('student.today')}>
+        <div className="student-home__cockpit-grid" aria-hidden />
+        <div className="student-home__cockpit-scan" aria-hidden />
+        <div className="student-home__cockpit-glow" aria-hidden />
+
+        <div className="student-home__cockpit-inner">
+          <h1 className="student-home__greeting">
+            {t(`student.${greetingKey}`, {
               name: user?.name?.split(' ')[0] || t('student.defaultName'),
             })}
-          </h2>
-          <p className="text-dark-500 text-sm md:text-base">{t('student.trainToday')}</p>
+          </h1>
+          <div className="student-home__cockpit-foot">
+            <p className="student-home__tagline">{tagline}</p>
+            <span className={`student-home__status-pill student-home__status-pill--${missionStatus}`}>
+              <span className="student-home__status-dot" aria-hidden />
+              {statusLabel}
+            </span>
+          </div>
         </div>
-        {whatsappUrl && (
-          <a
-            href={whatsappUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-sm font-semibold text-white bg-[#25D366] hover:bg-[#20BD5A] shadow-medium transition-colors shrink-0"
-          >
-            <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden>
-              <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/>
-            </svg>
-            {t('student.personalWhatsapp')}
-          </a>
-        )}
-      </div>
+      </section>
 
-      {/* Today's Info */}
-      <div
-        className={`card-modern p-5 mb-6 border-2 transition-all duration-300 ${
-          todayCompleted
-            ? 'bg-gradient-to-br from-emerald-50 to-green-50 border-emerald-200 shadow-medium'
-            : 'bg-gradient-to-br from-blue-50 to-purple-50 border-blue-100'
-        }`}
-      >
-        <div className="flex items-center gap-2.5 mb-3">
-          {todayCompleted ? (
-            <div className="w-9 h-9 rounded-full bg-emerald-500 flex items-center justify-center">
-              <CheckCircle className="w-5 h-5 text-white" />
-            </div>
-          ) : (
-            <Clock className="w-5 h-5 text-blue-600" />
-          )}
-          <h3 className="text-base font-display font-bold text-dark-900">{t('student.today')}</h3>
-        </div>
-        <p className="text-base md:text-lg font-display font-bold text-dark-900 mb-1 capitalize">
-          {new Date().toLocaleDateString(appLocaleToDateLocale(i18n.language), {
-            weekday: 'long',
-            day: 'numeric',
-            month: 'long',
+      <section className="student-home__bento student-home__reveal student-home__reveal--delay-1" aria-label={t('student.weekSummary')}>
+        <button
+          type="button"
+          onClick={() => navigate('/student/treinos')}
+          className="student-home__tile student-home__tile--date student-home__chrono"
+          aria-label={t('student.homeWeekRailAria', {
+            done: weekCompletedCount,
+            total: weekScheduledCount,
           })}
-        </p>
-        {todayCompleted ? (
-          <p className="text-emerald-700 font-semibold text-base flex items-center gap-2">
-            <span>{t('student.todayWorkoutDone')}</span>
-            <span className="text-xl" aria-hidden>🎉</span>
-          </p>
-        ) : (
-          <p className="text-dark-600 text-sm">
-            {todayWorkout ? t('student.workoutToday') : t('student.restDay')}
-          </p>
-        )}
-        {streakStats !== null && (
-          <div className="mt-4 pt-4 border-t border-dark-200/60 flex flex-wrap items-center gap-4">
-            <div className="flex items-center gap-2">
-              <span className="text-2xl" aria-hidden>🔥</span>
-              <div>
-                <p className="text-dark-900 font-bold text-lg leading-tight">{streakStats.streak}</p>
-                <p className="text-dark-500 text-xs font-medium">{t('student.streakDays')}</p>
-              </div>
+        >
+          <div className="student-home__chrono-head">
+            <div className="min-w-0">
+              <span className="student-home__tile-label">{t('student.weekSummary')}</span>
+              <p className="student-home__chrono-progress tabular-nums">
+                {t('student.homeWeekProgress', {
+                  done: weekCompletedCount,
+                  total: weekScheduledCount,
+                })}
+              </p>
+            </div>
+            <div className="student-home__chrono-today">
+              <span className="student-home__chrono-badge">{t('student.today')}</span>
+              <span className="student-home__chrono-day tabular-nums">{todayMeta.day}</span>
+              <span className="student-home__chrono-month">{todayMeta.month}</span>
             </div>
           </div>
-        )}
+
+          <div className="student-home__week-rail" aria-hidden>
+            {weekPulse.map((day) => (
+              <div
+                key={day.value}
+                className={[
+                  'student-home__week-cell',
+                  day.isCompleted ? 'student-home__week-cell--done' : '',
+                  !day.isCompleted && day.isScheduled ? 'student-home__week-cell--scheduled' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+              >
+                <span className="student-home__week-dot" />
+                <span className="student-home__week-label">{day.short}</span>
+              </div>
+            ))}
+          </div>
+
+          <div className="student-home__week-meter" aria-hidden>
+            <div
+              className="student-home__week-meter-fill"
+              style={{ width: `${weekProgressPct}%` }}
+            />
+          </div>
+        </button>
+
+        <article className="student-home__tile student-home__tile--streak">
+          <span className="student-home__tile-label">{t('student.streakDays')}</span>
+          <div className="student-home__tile-streak">
+            <Flame className="student-home__tile-streak-icon" strokeWidth={2.25} aria-hidden />
+            <span className="student-home__tile-value tabular-nums">{streakStats?.streak ?? 0}</span>
+          </div>
+        </article>
+
+        <button
+          type="button"
+          onClick={() => navigate('/student/evolucao')}
+          className="student-home__tile student-home__tile--action"
+          aria-label={`${t('student.viewEvolution')} — ${t('student.evolutionMotivationLevel', { level: evolutionLevel.levelNumber })}`}
+        >
+          <ChevronRight className="student-home__tile-chevron" strokeWidth={2.5} aria-hidden />
+          <span className="student-home__tile-label">{t('student.evolutionLinkLabel')}</span>
+          <div className="student-home__tile-streak student-home__tile-level">
+            <Award className="student-home__tile-streak-icon" strokeWidth={2.25} aria-hidden />
+            <span className="student-home__tile-level-label">{t('student.homeLevelShort')}</span>
+            <span className="student-home__tile-value tabular-nums">{evolutionLevel.levelNumber}</span>
+          </div>
+        </button>
+      </section>
+
+      <div className="student-home__whatsapp student-home__reveal student-home__reveal--delay-2">
+        <StudentPersonalWhatsappLink className="student-home__whatsapp-btn" />
       </div>
 
       {loading ? (
-        <div className="card-modern p-12 text-center">
-          <div className="animate-spin w-12 h-12 border-4 border-accent-500 border-t-transparent rounded-full mx-auto"></div>
-          <p className="text-dark-500 mt-4">{t('common.loading')}</p>
+        <div className="student-home__mission student-home__mission--loading student-home__reveal student-home__reveal--delay-3">
+          <div className="student-home__loading-ring" aria-hidden />
+          <p className="student-home__loading-text">{t('common.loading')}</p>
         </div>
       ) : todayWorkout ? (
-        <div className="card-modern p-5 md:p-6">
-          {todayCompleted && (
-            <div className="flex justify-end mb-3">
-              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500 text-white text-xs font-semibold shadow-medium">
-                <CheckCircle className="w-3 h-3" />
-                {t('common.completed')}
-              </div>
-            </div>
-          )}
-          <div className="flex flex-col gap-3 mb-4">
-            {!todayCompleted && (
-              <div className="flex justify-end">
-                <button
-                  onClick={() => onStartFocusMode(todayWorkout)}
-                  className="btn-primary inline-flex items-center justify-center gap-1.5 text-sm py-2 px-4"
-                >
-                  <Play className="w-3.5 h-3.5 shrink-0" />
-                  {t('student.start')}
-                </button>
-              </div>
-            )}
+        <section
+          className={`student-home__mission student-home__mission--workout student-home__reveal student-home__reveal--delay-3 ${
+            todayCompleted ? 'student-home__mission--done' : ''
+          }`}
+        >
+          <div className="student-home__mission-head">
             <div className="min-w-0 flex-1">
-              <h3 className="text-xl font-display font-bold text-dark-900 mb-0.5 truncate" title={todayWorkout.name}>
+              <span className="student-home__mission-eyebrow">{t('student.workoutToday')}</span>
+              <h2 className="student-home__mission-title truncate" title={todayWorkout.name}>
                 {todayWorkout.name}
-              </h3>
+              </h2>
               {todayWorkout.description && (
-                <p className="text-dark-600 text-sm line-clamp-2" title={todayWorkout.description}>
-                  {todayWorkout.description}
+                <p className="student-home__mission-desc line-clamp-2">{todayWorkout.description}</p>
+              )}
+            </div>
+            {todayCompleted && (
+              <span className="student-home__done-badge">
+                <CheckCircle className="h-3.5 w-3.5" aria-hidden />
+                {t('common.completed')}
+              </span>
+            )}
+          </div>
+
+          <div className="student-home__mission-stats">
+            <div className="student-home__stat-chip">
+              <Dumbbell className="h-4 w-4 shrink-0" aria-hidden />
+              <span>{t('student.exerciseCount', { count: todayWorkout.exercises?.length || 0 })}</span>
+            </div>
+            <div className="student-home__stat-chip">
+              <Clock className="h-4 w-4 shrink-0" aria-hidden />
+              <span className="capitalize">{todayMeta.weekdayShort}</span>
+            </div>
+          </div>
+
+          {!todayCompleted && (
+            <button
+              type="button"
+              onClick={() =>
+                onStartFocusMode({
+                  ...todayWorkout,
+                  exercises: sortExercisesBySectionOrder(
+                    todayWorkout.exercises || [],
+                    todayWorkout.sectionOrder
+                  ),
+                })
+              }
+              className="student-home__cta"
+            >
+              <Play className="h-5 w-5 fill-current" aria-hidden />
+              {t('student.start')}
+            </button>
+          )}
+
+          {todayWorkout.exercises && todayWorkout.exercises.length > 0 && (
+            <div className="student-home__exercise-list">
+              <ul className="student-home__exercise-rows">
+                {todayWorkout.exercises.slice(0, 4).map((exercise, idx) => (
+                  <li key={exercise.id ?? idx}>
+                    <button
+                      type="button"
+                      onClick={() => setFocusedExercise(exercise)}
+                      className="student-home__exercise-row"
+                    >
+                      <span className="student-home__exercise-index tabular-nums">{String(idx + 1).padStart(2, '0')}</span>
+                      <span className="student-home__exercise-name truncate">{exercise.name}</span>
+                      <span className="student-home__exercise-meta tabular-nums">
+                        {exercise.sets}×{exercise.reps}
+                      </span>
+                      <ChevronRight className="h-4 w-4 shrink-0 opacity-40" aria-hidden />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {todayWorkout.exercises.length > 4 && (
+                <p className="student-home__exercise-more">
+                  + {t('student.moreExercises', { count: todayWorkout.exercises.length - 4 })}
                 </p>
               )}
             </div>
-          </div>
+          )}
 
-          <div className="bg-gradient-to-br from-blue-50 to-accent-50 rounded-xl p-3 mb-4">
-            <div className="flex items-center gap-2 text-dark-700">
-              <Dumbbell className="w-4 h-4" />
-              <span className="text-sm font-semibold">
-                {t('student.exerciseCount', { count: todayWorkout.exercises?.length || 0 })}
-              </span>
-            </div>
-          </div>
-
-          <div className="space-y-2.5">
-            {todayWorkout.exercises?.slice(0, 3).map((exercise, idx) => (
-              <div
-                key={exercise.id ?? idx}
-                role="button"
-                tabIndex={0}
-                onClick={() => setFocusedExercise(exercise)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setFocusedExercise(exercise);
-                  }
-                }}
-                className="bg-dark-50 rounded-lg p-3 flex items-center gap-2.5 cursor-pointer hover:bg-dark-100 hover:shadow-soft transition-all border-2 border-transparent hover:border-accent-200"
-              >
-                <div className="w-7 h-7 bg-gradient-accent text-white rounded-lg flex items-center justify-center text-sm font-bold flex-shrink-0">
-                  {idx + 1}
-                </div>
-                <div className="flex-1 min-w-0">
-                  {exercise.imageUrl && (
-                    <div className="rounded-lg overflow-hidden border border-dark-200 bg-dark-100 mb-1.5">
-                      <img src={resolveAssetUrl(exercise.imageUrl) || exercise.imageUrl} alt={exercise.name} className="w-full h-auto max-h-28 object-contain" />
-                    </div>
-                  )}
-                  <p className="font-semibold text-sm text-dark-900">{exercise.name}</p>
-                  <p className="text-xs text-dark-600">
-                    {exercise.sets}x{exercise.reps}
-                    {exercise.weight && ` • ${exercise.weight}`}
-                  </p>
-                </div>
-                <ChevronRight className="w-4 h-4 text-dark-400 flex-shrink-0" />
-              </div>
-            ))}
-            {todayWorkout.exercises && todayWorkout.exercises.length > 3 && (
-              <p className="text-sm text-dark-500 text-center pt-2">
-                + {t('student.moreExercises', { count: todayWorkout.exercises.length - 3 })}
-              </p>
-            )}
-          </div>
-
-          {/* Modal focado no exercício (Home) */}
           {focusedExercise && (
             <div
               className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-fadeIn"
@@ -761,26 +1209,24 @@ function StudentDashboardHome({
               </div>
             </div>
           )}
-        </div>
+        </section>
       ) : (
-        <div className="card-modern p-12 text-center">
-          <div className="w-14 h-14 bg-gradient-to-br from-blue-100 to-purple-100 rounded-xl flex items-center justify-center mx-auto mb-4">
-            <Activity className="w-7 h-7 text-blue-600" />
+        <section className="student-home__mission student-home__mission--rest student-home__reveal student-home__reveal--delay-3">
+          <div className="student-home__rest-visual" aria-hidden>
+            <div className="student-home__rest-ring" />
+            <Moon className="student-home__rest-icon h-8 w-8" strokeWidth={1.75} />
           </div>
-          <h3 className="text-xl font-display font-bold text-dark-900 mb-2">
-            {t('student.noWorkoutTodayTitle')}
-          </h3>
-          <p className="text-dark-500 text-sm mb-4 max-w-md mx-auto">
-            {t('student.noWorkoutTodayDesc')}
-          </p>
+          <h2 className="student-home__mission-title">{t('student.noWorkoutTodayTitle')}</h2>
+          <p className="student-home__mission-desc">{t('student.noWorkoutTodayDesc')}</p>
           <button
+            type="button"
             onClick={() => navigate('/student/treinos')}
-            className="btn-primary inline-flex items-center gap-1.5 text-sm py-2 px-4"
+            className="student-home__cta student-home__cta--secondary"
           >
-            <Calendar className="w-4 h-4" />
+            <Calendar className="h-5 w-5" aria-hidden />
             {t('student.viewAllWorkouts')}
           </button>
-        </div>
+        </section>
       )}
     </div>
   );
@@ -809,15 +1255,8 @@ function StudentTreinosPage({
     }
   }, []);
 
-  const daysOfWeek = [
-    { value: 'MONDAY', label: 'Segunda', short: 'SEG' },
-    { value: 'TUESDAY', label: 'Terça', short: 'TER' },
-    { value: 'WEDNESDAY', label: 'Quarta', short: 'QUA' },
-    { value: 'THURSDAY', label: 'Quinta', short: 'QUI' },
-    { value: 'FRIDAY', label: 'Sexta', short: 'SEX' },
-    { value: 'SATURDAY', label: 'Sábado', short: 'SÁB' },
-    { value: 'SUNDAY', label: 'Domingo', short: 'DOM' },
-  ];
+  const daysOfWeek = useWeekdayOptions(true);
+  const todayWeekday = getTodayWeekday();
 
   useEffect(() => {
     loadWorkouts();
@@ -844,9 +1283,9 @@ function StudentTreinosPage({
     }
   };
 
-  const workoutsByDay = daysOfWeek.map(day => ({
+  const workoutsByDay = daysOfWeek.map((day) => ({
     ...day,
-    workout: (workouts || []).find(w => w.dayOfWeek === day.value)
+    workout: (workouts || []).find((w) => w.dayOfWeek === day.value),
   }));
 
   const logsThisWeek = getLogsFromCurrentWeek(logs);
@@ -863,7 +1302,7 @@ function StudentTreinosPage({
 
   return (
     <div className="pb-20 md:pb-0">
-      <div className="mb-6">
+      <div className="mb-6 pt-5">
         <h2 className="text-2xl md:text-3xl font-display font-bold text-dark-900 mb-1.5">
           {t('student.myWorkouts')}
         </h2>
@@ -872,48 +1311,49 @@ function StudentTreinosPage({
 
       {/* Grade de Dias */}
       <div className="card-modern p-4 md:p-6 mb-6">
-        <h3 className="text-base font-display font-bold text-dark-900 mb-4">
-          Selecione o Dia
-        </h3>
-        <div className="grid grid-cols-3 md:grid-cols-7 gap-2">
+        <div className="workout-week-list__head">
+          <h3 className="text-lg font-display font-bold text-dark-900">
+            {t('student.selectWeekday')}
+          </h3>
+        </div>
+
+        <ul className="workout-week-list" role="listbox" aria-label={t('student.selectWeekday')}>
           {workoutsByDay.map((day) => {
-            const isCompleted = day.workout && completedWorkoutIds.includes(day.workout.id);
+            const isSelected = selectedDay === day.value;
+            const hasWorkout = Boolean(day.workout);
+            const isCompleted = hasWorkout && completedWorkoutIds.includes(day.workout!.id);
+            const isToday = day.value === todayWeekday;
+
             return (
-              <button
-                key={day.value}
-                onClick={() => setSelectedDay(day.value)}
-                className={`p-2 rounded-lg transition-all ${
-                  selectedDay === day.value
-                    ? 'bg-gradient-accent text-white shadow-strong scale-105'
-                    : day.workout
-                    ? isCompleted
-                      ? 'bg-emerald-50 hover:bg-emerald-100 border-2 border-emerald-300'
-                      : 'bg-blue-50 hover:bg-blue-100 border-2 border-blue-200'
-                    : 'bg-dark-50 hover:bg-dark-100 border-2 border-dashed border-dark-200'
-                }`}
-              >
-                <div className="text-center w-full">
-                  <div className={`flex items-center mb-0.5 w-full ${
-                    selectedDay === day.value ? 'text-white' : day.workout ? (isCompleted ? 'text-emerald-700' : 'text-blue-700') : 'text-dark-400'
-                  }`}>
-                    {day.workout && isCompleted ? (
-                      <CheckCircle className={`w-3.5 h-3.5 flex-shrink-0 ${selectedDay === day.value ? 'text-white' : 'text-emerald-600'}`} />
-                    ) : (
-                      <span className="w-3.5 flex-shrink-0" aria-hidden />
-                    )}
-                    <span className="flex-1 text-center text-sm font-bold">{day.short}</span>
-                    <span className="w-3.5 flex-shrink-0" aria-hidden />
-                  </div>
-                  <div className={`text-[10px] font-semibold ${
-                    selectedDay === day.value ? 'text-white' : day.workout ? (isCompleted ? 'text-emerald-600' : 'text-blue-600') : 'text-dark-400'
-                  }`}>
-                    {day.label}
-                  </div>
-                </div>
-              </button>
+              <li key={day.value} className="workout-week-list__item">
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={isSelected}
+                  aria-label={`${day.label}${hasWorkout ? `: ${day.workout!.name}` : `: ${t('student.dayNoWorkoutShort')}`}`}
+                  onClick={() => setSelectedDay(day.value)}
+                  className={[
+                    'workout-week-list__cell',
+                    hasWorkout ? 'workout-week-list__cell--configured' : 'workout-week-list__cell--empty',
+                    isCompleted ? 'workout-week-list__cell--completed' : '',
+                    isSelected ? 'workout-week-list__cell--selected' : '',
+                    isToday ? 'workout-week-list__cell--today' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                >
+                  {isToday && (
+                    <span className="workout-week-list__today">{t('student.today')}</span>
+                  )}
+                  <span className="workout-week-list__tile">{day.short}</span>
+                  <span className="workout-week-list__meta">
+                    {hasWorkout ? day.workout!.name : t('student.dayNoWorkoutShort')}
+                  </span>
+                </button>
+              </li>
             );
           })}
-        </div>
+        </ul>
       </div>
 
       {/* Detalhes do Dia Selecionado */}
@@ -960,11 +1400,32 @@ function WorkoutDetailCard({
   const { t } = useTranslation();
   const [focusedExercise, setFocusedExercise] = useState<Exercise | null>(null);
   const [videoPlayer, setVideoPlayer] = useState<{ embedUrl: string; originalUrl: string } | null>(null);
-  const exerciseCount = workout.exercises?.length || 0;
+  const sortedExercises = useMemo(
+    () => sortExercisesBySectionOrder(workout.exercises || [], workout.sectionOrder),
+    [workout.exercises, workout.sectionOrder]
+  );
+  const exerciseSections = useMemo(
+    () => {
+      const orderedCategories = normalizeSectionOrder(workout.sectionOrder);
+      return orderedCategories
+        .map((category) => ({
+          category,
+          title: t(getSectionTitleKey(category, 'student')),
+          exercises: sortedExercises.filter((exercise) => exerciseCategoryOf(exercise) === category),
+        }))
+        .filter((section) => section.exercises.length > 0);
+    },
+    [workout.sectionOrder, sortedExercises, t]
+  );
+  const exerciseCount = sortedExercises.length;
+  const workoutForFocus = useMemo(
+    () => ({ ...workout, exercises: sortedExercises }),
+    [workout, sortedExercises]
+  );
 
   return (
     <div className="card-modern overflow-hidden p-0 shadow-medium">
-      <div className="relative overflow-hidden bg-gradient-to-br from-accent-600 via-accent-500 to-orange-400 px-5 pt-5 pb-6 text-white">
+      <div className="relative overflow-hidden student-workout-card-hero px-5 pt-5 pb-6 text-white">
         <div className="pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full bg-white/10" />
         <div className="pointer-events-none absolute -bottom-10 -left-6 h-28 w-28 rounded-full bg-white/10" />
 
@@ -999,7 +1460,7 @@ function WorkoutDetailCard({
 
         <button
           type="button"
-          onClick={() => onStartFocusMode(workout)}
+          onClick={() => onStartFocusMode(workoutForFocus)}
           className="relative mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-white px-4 py-3.5 text-sm font-bold text-accent-700 shadow-strong transition-transform hover:scale-[1.01] active:scale-[0.99]"
         >
           <Play className="h-4 w-4 fill-current" />
@@ -1007,47 +1468,60 @@ function WorkoutDetailCard({
         </button>
       </div>
 
-      {workout.exercises && workout.exercises.length > 0 && (
-        <div className="p-4 md:p-5">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <h5 className="text-base font-display font-bold text-dark-900">{t('student.exercisesTitle')}</h5>
-            <span className="text-xs font-semibold text-dark-400">
-              {t('student.exerciseCount', { count: exerciseCount })}
-            </span>
-          </div>
+      {sortedExercises.length > 0 && (
+        <div className="p-4 md:p-5 space-y-6">
+          {exerciseSections.map((section) => {
+            const SectionIcon = FOCUS_TOPIC_ICONS[section.category];
+            return (
+            <div key={section.category}>
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <h5 className="flex items-center gap-2 text-base font-display font-bold text-dark-900">
+                  <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-accent-100 text-accent-600">
+                    <SectionIcon
+                      className="h-3.5 w-3.5"
+                      strokeWidth={section.category === 'STRETCHING' ? 1.85 : 2}
+                    />
+                  </span>
+                  {section.title}
+                </h5>
+                <span className="text-xs font-semibold text-dark-400">
+                  {t('student.exerciseCount', { count: section.exercises.length })}
+                </span>
+              </div>
 
-          <div className="space-y-3">
-            {workout.exercises.map((exercise, idx) => {
-              const imageSrc = exercise.imageUrl
-                ? resolveAssetUrl(exercise.imageUrl) || exercise.imageUrl
-                : null;
+              <div className="space-y-3">
+                {section.exercises.map((exercise) => {
+                  const idx = sortedExercises.indexOf(exercise);
+                  const PlaceholderIcon = FOCUS_TOPIC_ICONS[section.category];
+                  const imageSrc = exercise.imageUrl
+                    ? resolveAssetUrl(exercise.imageUrl) || exercise.imageUrl
+                    : null;
 
-              return (
-                <div
-                  key={exercise.id ?? idx}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => setFocusedExercise(exercise)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      setFocusedExercise(exercise);
-                    }
-                  }}
-                  className="group flex gap-3 rounded-2xl border border-dark-100 bg-white p-3 shadow-soft transition-all hover:border-accent-200 hover:shadow-medium cursor-pointer"
-                >
+                  return (
+                    <div
+                      key={exercise.id ?? `${section.category}-${idx}`}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => setFocusedExercise(exercise)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setFocusedExercise(exercise);
+                        }
+                      }}
+                      className="group flex gap-3 rounded-2xl border border-dark-100 bg-white p-3 shadow-soft transition-all hover:border-accent-200 hover:shadow-medium cursor-pointer"
+                    >
                   <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-xl border border-dark-100 bg-dark-50">
                     {imageSrc ? (
                       <img src={imageSrc} alt={exercise.name} className="h-full w-full object-cover" />
                     ) : (
-                      <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-accent-50 to-orange-50">
-                        <span className="text-lg font-display font-bold text-accent-600">{idx + 1}</span>
-                        <Dumbbell className="mt-1 h-4 w-4 text-accent-400" />
+                      <div className="flex h-full w-full items-center justify-center bg-accent-50">
+                        <PlaceholderIcon
+                          className="h-7 w-7 text-accent-500"
+                          strokeWidth={section.category === 'STRETCHING' ? 1.85 : 2}
+                        />
                       </div>
                     )}
-                    <span className="absolute left-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-lg bg-accent-500 text-xs font-bold text-white shadow-medium">
-                      {idx + 1}
-                    </span>
                   </div>
 
                   <div className="min-w-0 flex-1">
@@ -1102,8 +1576,11 @@ function WorkoutDetailCard({
                   </div>
                 </div>
               );
-            })}
-          </div>
+                })}
+              </div>
+            </div>
+            );
+          })}
         </div>
       )}
 
@@ -1122,7 +1599,7 @@ function WorkoutDetailCard({
           >
             <div className="flex justify-between items-start mb-4">
               <div className="w-10 h-10 bg-gradient-accent text-white rounded-xl flex items-center justify-center font-bold text-lg flex-shrink-0">
-                {(workout.exercises?.indexOf(focusedExercise) ?? 0) + 1}
+                {(sortedExercises.indexOf(focusedExercise) ?? 0) + 1}
               </div>
               <button
                 type="button"
@@ -1274,18 +1751,7 @@ function getYouTubeEmbedUrl(watchUrl: string): string | null {
   }
 }
 
-interface StudentProfile {
-  id: string;
-  name: string;
-  accessCode: string;
-  phone?: string;
-  email?: string;
-  birthDate?: string;
-  weight?: number;
-  height?: number;
-  trainingDays: string[];
-  paymentDueDay?: number | null;
-  isTrainingBlocked?: boolean;
+interface StudentProfile extends StudentProfileData {
   personalTrainer?: {
     id: string;
     name: string;
@@ -1298,9 +1764,8 @@ interface StudentProfile {
 }
 
 function StudentPerfilPage() {
-  const { t, i18n } = useTranslation();
-  const weekdayShort = useWeekdayShortMap();
-  const { user, logout } = useAuth();
+  const { t } = useTranslation();
+  const { user, logout, updateUser } = useAuth();
   const navigate = useNavigate();
   const [profile, setProfile] = useState<StudentProfile | null>(null);
   const [loading, setLoading] = useState(true);
@@ -1326,11 +1791,6 @@ function StudentPerfilPage() {
   };
 
   const display = profile ?? user;
-  const trainingDaysLabel =
-    profile?.trainingDays?.length &&
-    profile.trainingDays
-      .map((d) => weekdayShort[d as WeekdayValue] || d)
-      .join(', ');
 
   if (loading) {
     return (
@@ -1345,7 +1805,7 @@ function StudentPerfilPage() {
 
   return (
     <div className="pb-20 md:pb-0">
-      <div className="mb-6">
+      <div className="mb-6 pt-5">
         <h2 className="text-2xl md:text-3xl font-display font-bold text-dark-900 mb-1.5">
           {t('student.myProfile')}
         </h2>
@@ -1374,63 +1834,19 @@ function StudentPerfilPage() {
         </div>
 
         <div className="space-y-5">
-          <div>
-            <h4 className="text-base font-display font-bold text-dark-900 mb-3">
-              {t('student.infoSection')}
-            </h4>
-            <div className="space-y-2.5">
-              <div className="bg-dark-50 rounded-lg p-3">
-                <p className="text-xs text-dark-500 mb-0.5">{t('personal.profile.name')}</p>
-                <p className="text-dark-900 font-semibold text-sm">{display?.name ?? user?.name}</p>
-              </div>
-              {(profile?.accessCode || display?.accessCode) && (
-                <div className="bg-dark-50 rounded-lg p-3">
-                  <p className="text-xs text-dark-500 mb-0.5">{t('student.accessCode')}</p>
-                  <p className="text-dark-900 font-semibold text-sm tracking-wider">
-                    {profile?.accessCode ?? display?.accessCode}
-                  </p>
-                </div>
-              )}
-              {(profile?.email ?? user?.email) && (
-                <div className="bg-dark-50 rounded-lg p-3">
-                  <p className="text-xs text-dark-500 mb-0.5">{t('personal.profile.email')}</p>
-                  <p className="text-dark-900 font-semibold text-sm">{profile?.email ?? user?.email}</p>
-                </div>
-              )}
-              {(profile?.phone ?? user?.phone) && (
-                <div className="bg-dark-50 rounded-lg p-3">
-                  <p className="text-xs text-dark-500 mb-0.5">{t('personal.profile.phone')}</p>
-                  <p className="text-dark-900 font-semibold text-sm">{profile?.phone ?? user?.phone}</p>
-                </div>
-              )}
-              {profile?.birthDate && (
-                <div className="bg-dark-50 rounded-lg p-3">
-                  <p className="text-xs text-dark-500 mb-0.5">{t('student.birthDate')}</p>
-                  <p className="text-dark-900 font-semibold text-sm">
-                    {new Date(profile.birthDate).toLocaleDateString(appLocaleToDateLocale(i18n.language))}
-                  </p>
-                </div>
-              )}
-              {(profile?.weight != null && profile?.weight > 0) && (
-                <div className="bg-dark-50 rounded-lg p-3">
-                  <p className="text-xs text-dark-500 mb-0.5">{t('student.weight')}</p>
-                  <p className="text-dark-900 font-semibold text-sm">{profile.weight} kg</p>
-                </div>
-              )}
-              {(profile?.height != null && profile?.height > 0) && (
-                <div className="bg-dark-50 rounded-lg p-3">
-                  <p className="text-xs text-dark-500 mb-0.5">{t('student.height')}</p>
-                  <p className="text-dark-900 font-semibold text-sm">{profile.height} cm</p>
-                </div>
-              )}
-              {trainingDaysLabel && (
-                <div className="bg-dark-50 rounded-lg p-3">
-                  <p className="text-xs text-dark-500 mb-0.5">{t('student.trainingDays')}</p>
-                  <p className="text-dark-900 font-semibold text-sm">{trainingDaysLabel}</p>
-                </div>
-              )}
-            </div>
-          </div>
+          {profile ? (
+            <StudentProfileEditor
+              profile={profile}
+              onProfileUpdated={(student) => {
+                setProfile(student as StudentProfile);
+                updateUser({
+                  name: student.name,
+                  email: student.email ?? undefined,
+                  phone: student.phone ?? undefined,
+                });
+              }}
+            />
+          ) : null}
 
           <div className="pt-4 border-t">
             <button
@@ -1444,7 +1860,7 @@ function StudentPerfilPage() {
         </div>
       </div>
 
-      <div className="mt-6">
+      <div className="mt-3">
         <AccountDeletionSection userType="student" onDelete={() => setShowDeleteAccount(true)} />
       </div>
 

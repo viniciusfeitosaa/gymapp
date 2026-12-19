@@ -1,5 +1,4 @@
 import { Capacitor } from '@capacitor/core';
-import { NativePurchases, PURCHASE_TYPE } from '@capgo/native-purchases';
 import { getPurchaseErrorMessage } from './purchaseErrors';
 import { verifyPurchase } from '../services/subscription.service';
 import type { NativePurchaseResult } from './nativeStoreBilling';
@@ -13,6 +12,17 @@ type PurchasePluginResult = {
   originalTransactionId?: string | number;
   receipt?: string;
 };
+
+type NativePurchasesModule = typeof import('@capgo/native-purchases');
+
+let nativePurchasesModulePromise: Promise<NativePurchasesModule> | null = null;
+
+async function getNativePurchasesModule(): Promise<NativePurchasesModule> {
+  if (!nativePurchasesModulePromise) {
+    nativePurchasesModulePromise = import('@capgo/native-purchases');
+  }
+  return nativePurchasesModulePromise;
+}
 
 function normalizeTransactionId(raw: unknown): string {
   if (typeof raw === 'string') return raw.trim();
@@ -42,6 +52,7 @@ async function verifyPurchaseWithRetry(payload: NativePurchaseResult, attempts =
 async function assertBillingSupported(): Promise<void> {
   const platform = nativePlatform();
   try {
+    const { NativePurchases } = await getNativePurchasesModule();
     const result = await NativePurchases.isBillingSupported();
     if (result?.isBillingSupported === false) {
       throw new Error(
@@ -65,6 +76,7 @@ export async function purchaseProSubscription(): Promise<void> {
   }
 
   const platform = nativePlatform();
+  const { NativePurchases, PURCHASE_TYPE } = await getNativePurchasesModule();
 
   try {
     await assertBillingSupported();
@@ -138,6 +150,7 @@ export async function openNativeSubscriptionManagement(): Promise<boolean> {
 export async function restoreProSubscription(): Promise<void> {
   if (!isNativeApp()) return;
 
+  const { NativePurchases } = await getNativePurchasesModule();
   const { customerInfo } = await NativePurchases.restorePurchases();
   const active = customerInfo.activeSubscriptions?.[0];
   if (!active) {

@@ -54,25 +54,56 @@ model PasswordResetToken {
   @@map("password_reset_tokens")
 }
 
+enum StudentActivationStatus {
+  PENDING
+  ACTIVE
+}
+
 // Modelo para Alunos
 model Student {
   id              String   @id @default(uuid())
   name            String
   accessCode      String   @unique // Código: 4 números + 1 letra maiúscula (ex: A1234, 1A234)
+  firebaseUid     String?  @unique
+  authProvider    String?  // google | apple
+  activationStatus StudentActivationStatus @default(PENDING)
+  linkedAt        DateTime?
   phone           String?
   email           String?
   birthDate       DateTime?
   weight          Float?
   height          Float?
+  bodyFatPercent    Float?
+  muscleMassPercent Float?
+  chestCm           Float?
+  waistCm         Float?
+  hipCm           Float?
+  rightArmCm      Float?
+  leftArmCm       Float?
+  rightThighCm    Float?
+  leftThighCm     Float?
+  rightCalfCm     Float?
+  leftCalfCm      Float?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
   // Dias de treino (Segunda, Terça, etc)
   trainingDays    String[] // ['MONDAY', 'WEDNESDAY', 'FRIDAY']
 
+  // Período da ficha de treinos atual
+  workoutProgramStartDate DateTime?
+  workoutProgramEndDate   DateTime?
+  workoutProgramAdjustmentPending Boolean @default(false)
+  workoutProgramExpiryNotifiedEndDate DateTime?
+
   // Controle de pagamento / acesso (definido pelo personal)
   paymentDueDay      Int?     // Dia do mês em que o aluno costuma pagar (1–31)
   isTrainingBlocked  Boolean  @default(false) // Bloqueia treinos na visão do aluno
+
+  // Laudo / condição médica (informado pelo aluno)
+  medicalReportUrl       String?
+  medicalConditionNote   String?
+  medicalReportUpdatedAt DateTime?
 
   // Relacionamentos
   personalTrainerId String
@@ -102,6 +133,7 @@ model Workout {
 
   exercises   Exercise[]
   workoutLogs WorkoutLog[]
+  sectionOrder String[] @default(["STRETCHING", "AEROBIC", "STRENGTH"])
 
   @@map("workouts")
 }
@@ -118,6 +150,7 @@ model Exercise {
   videoUrl    String? // URL do vídeo do YouTube
   imageUrl    String? // URL da foto do exercício (para o aluno)
   order       Int     // Ordem do exercício no treino
+  category    String  @default("STRENGTH") // STRENGTH | STRETCHING | AEROBIC
   
   // Relacionamentos
   workoutId   String
@@ -210,4 +243,34 @@ model Message {
   personalTrainer   PersonalTrainer @relation(fields: [personalTrainerId], references: [id], onDelete: Cascade)
 
   @@map("messages")
+}
+
+model PushDevice {
+  id         String   @id @default(uuid())
+  token      String   @unique
+  platform   String
+  userId     String
+  userType   String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  lastSeenAt DateTime @default(now())
+
+  @@index([userId, userType])
+  @@map("push_devices")
+}
+
+model Notification {
+  id            String   @id @default(uuid())
+  recipientId   String
+  recipientType String
+  type          String
+  title         String
+  body          String
+  data          Json?
+  read          Boolean  @default(false)
+  pushSent      Boolean  @default(false)
+  createdAt     DateTime @default(now())
+
+  @@index([recipientId, recipientType, read, createdAt])
+  @@map("notifications")
 }

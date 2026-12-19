@@ -10,19 +10,19 @@ export function AccountDeletionSection({ userType, onDelete }: Props) {
   const { t } = useTranslation();
 
   return (
-    <div className="card-modern p-5 md:p-6 border border-red-100">
-      <h4 className="text-base font-display font-bold text-dark-900 mb-1">
+    <div className="card-modern border border-red-100 p-3.5 md:p-4">
+      <h4 className="mb-0.5 text-sm font-display font-bold text-dark-900">
         {t('account.deleteTitle')}
       </h4>
-      <p className="text-sm text-dark-500 mb-4">
+      <p className="mb-3 text-xs leading-snug text-dark-500">
         {userType === 'personal' ? t('account.deletePersonalDesc') : t('account.deleteStudentDesc')}
       </p>
       <button
         type="button"
         onClick={onDelete}
-        className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl border-2 border-red-400 bg-red-50 text-red-800 text-sm font-bold hover:bg-red-100 transition-colors"
+        className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-red-300 bg-red-50 px-3.5 py-2 text-xs font-semibold text-red-800 transition-colors hover:bg-red-100 sm:w-auto"
       >
-        <Trash2 className="w-4 h-4" />
+        <Trash2 className="h-3.5 w-3.5" />
         {t('account.deleteButton')}
       </button>
     </div>

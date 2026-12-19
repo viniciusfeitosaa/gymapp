@@ -1,8 +1,12 @@
 import jwt, { SignOptions } from 'jsonwebtoken';
 
-type AuthPayload = {
+export type StudentActivationStatus = 'PENDING' | 'ACTIVE';
+
+export type AuthPayload = {
   userId: string;
   userType: 'personal' | 'student';
+  activationStatus?: StudentActivationStatus;
+  firebaseUid?: string;
 };
 
 /** Emite JWT de sessão. Sem JWT_EXPIRES_IN no .env, o token não expira. */

@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { ChevronLeft } from 'lucide-react';
 import type { RegisterStep } from './registerTypes';
 import { registerLinkClass, registerPrimaryButtonClass } from './registerStyles';
-import { LanguagePicker } from '../../components/LanguagePicker';
 
 type Props = {
   step: RegisterStep;
@@ -51,8 +50,6 @@ export default function RegisterWizardShell({
 
   return (
     <div className="min-h-screen bg-[#F5F5F7] flex items-center justify-center p-4 sm:p-6 relative overflow-hidden">
-      <LanguagePicker className="absolute top-[max(1rem,env(safe-area-inset-top,0px))] right-[max(1rem,env(safe-area-inset-right,0px))] left-auto z-20 sm:top-[max(1.5rem,env(safe-area-inset-top,0px))] sm:right-[max(1.5rem,env(safe-area-inset-right,0px))]" />
-
       <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
         <div className="absolute -top-24 -right-24 w-72 h-72 bg-accent-500/10 rounded-full blur-3xl" />
         <div className="absolute -bottom-24 -left-24 w-96 h-96 bg-accent-400/10 rounded-full blur-3xl" />

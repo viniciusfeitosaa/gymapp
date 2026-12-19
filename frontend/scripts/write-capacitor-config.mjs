@@ -48,6 +48,14 @@ const config = {
   ios: {
     contentInset: 'always',
   },
+  plugins: {
+    FirebaseAuthentication: {
+      providers: ['google.com', 'apple.com'],
+    },
+    FirebaseMessaging: {
+      presentationOptions: ['badge', 'sound', 'alert'],
+    },
+  },
 };
 
 if (!useBundled) {

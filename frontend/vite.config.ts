@@ -37,6 +37,10 @@ export default defineConfig({
   // Capacitor precisa de paths relativos (CAPACITOR_BUILD=1 no mobile:sync)
   base: process.env.CAPACITOR_BUILD === '1' ? './' : '/',
   plugins: [react(), landingAtRoot()],
+  test: {
+    environment: 'jsdom',
+    include: ['src/**/*.test.ts'],
+  },
   server: {
     host: '0.0.0.0',
     port: 5173,

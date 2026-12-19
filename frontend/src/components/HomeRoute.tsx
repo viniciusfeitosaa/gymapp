@@ -6,7 +6,7 @@ import LandingPage from '../pages/LandingPage';
 
 /** Na web, `/` é a landing estática (nginx). No app nativo, vai direto ao login ou dashboard se já autenticado. */
 export function HomeRoute() {
-  const { isAuthenticated, userType, loading } = useAuth();
+  const { isAuthenticated, userType, activationStatus, loading } = useAuth();
 
   if (isCapacitorApp()) {
     if (loading) {
@@ -18,7 +18,7 @@ export function HomeRoute() {
     }
 
     if (isAuthenticated && userType) {
-      return <Navigate to={dashboardPathForUserType(userType)} replace />;
+      return <Navigate to={dashboardPathForUserType(userType, activationStatus)} replace />;
     }
 
     return <Navigate to="/login" replace />;

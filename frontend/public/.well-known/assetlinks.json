@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.mygymcode.app",
+      "sha256_cert_fingerprints": [
+        "3FBB3A92E232B7581D879F4DF0AAC3D20A48F69741F50155A14E51E7D2060240"
+      ]
+    }
+  }
+]

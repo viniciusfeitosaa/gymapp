@@ -1,8 +1,23 @@
 {
-  "appId": "com.gymcode.app",
+  "appId": "com.mygymcode.app",
   "appName": "Gym Code",
   "webDir": "dist",
   "ios": {
     "contentInset": "always"
+  },
+  "plugins": {
+    "FirebaseAuthentication": {
+      "providers": [
+        "google.com",
+        "apple.com"
+      ]
+    },
+    "FirebaseMessaging": {
+      "presentationOptions": [
+        "badge",
+        "sound",
+        "alert"
+      ]
+    }
   }
 }

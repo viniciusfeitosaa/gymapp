@@ -1,0 +1,11 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [
+      {
+        "appID": "Q2P77KWR49.com.mygymcode.app",
+        "paths": ["/vincular", "/vincular/*"]
+      }
+    ]
+  }
+}

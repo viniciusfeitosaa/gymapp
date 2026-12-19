@@ -48,6 +48,9 @@ services:
       STORE_BILLING_SANDBOX_TRUST: ${STORE_BILLING_SANDBOX_TRUST:-0}
       GOOGLE_PLAY_PACKAGE_NAME: ${GOOGLE_PLAY_PACKAGE_NAME:-com.mygymcode.app}
       GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${GOOGLE_PLAY_SERVICE_ACCOUNT_JSON:-}
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-}
+      FIREBASE_CLIENT_EMAIL: ${FIREBASE_CLIENT_EMAIL:-}
+      FIREBASE_PRIVATE_KEY: ${FIREBASE_PRIVATE_KEY:-}
     volumes:
       - gymapp_uploads:/app/uploads
       - ./secrets:/run/secrets:ro
@@ -72,6 +75,13 @@ services:
       args:
         VITE_API_URL: ${VITE_API_URL:-}
         VITE_APP_URL: ${VITE_APP_URL:-http://localhost}
+        VITE_FIREBASE_API_KEY: ${VITE_FIREBASE_API_KEY:-}
+        VITE_FIREBASE_AUTH_DOMAIN: ${VITE_FIREBASE_AUTH_DOMAIN:-}
+        VITE_FIREBASE_PROJECT_ID: ${VITE_FIREBASE_PROJECT_ID:-}
+        VITE_FIREBASE_APP_ID: ${VITE_FIREBASE_APP_ID:-}
+        VITE_PLAY_STORE_URL: ${VITE_PLAY_STORE_URL:-}
+        VITE_APP_STORE_URL: ${VITE_APP_STORE_URL:-}
+        VITE_PLAY_STORE_ENABLED: ${VITE_PLAY_STORE_ENABLED:-0}
     container_name: gymapp-frontend
     restart: unless-stopped
     depends_on:

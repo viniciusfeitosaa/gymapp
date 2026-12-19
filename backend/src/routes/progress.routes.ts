@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { ProgressController } from '../controllers/progress.controller';
 import { authenticatePersonal, authenticateStudent } from '../middlewares/auth.middleware';
+import { requireActiveStudent } from '../middlewares/studentActivation.middleware';
 
 const router = Router();
 const progressController = new ProgressController();
@@ -10,6 +11,6 @@ router.post('/student/:studentId', authenticatePersonal, progressController.crea
 router.get('/student/:studentId', authenticatePersonal, progressController.getStudentProgress.bind(progressController));
 
 // Rotas do Aluno
-router.get('/my-progress', authenticateStudent, progressController.getMyProgress.bind(progressController));
+router.get('/my-progress', authenticateStudent, requireActiveStudent, progressController.getMyProgress.bind(progressController));
 
 export { router as progressRoutes };
