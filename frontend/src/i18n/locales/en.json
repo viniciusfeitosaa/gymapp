@@ -28,25 +28,58 @@
     "signingIn": "Signing in...",
     "noAccount": "Don't have an account?",
     "registerHere": "Sign up here",
-    "studentSsoHint": "Sign in with your Google or Apple account",
+    "studentSsoHint": "Or sign in with Google or Apple",
     "continueWithGoogle": "Continue with Google",
     "continueWithApple": "Continue with Apple",
     "studentBindAfterSso": "Next, you'll enter the 5-digit code from your trainer.",
-    "ssoNotConfigured": "Social login is not configured. Contact support.",
-    "ssoError": "Could not complete social sign-in."
+    "ssoNotConfigured": "Authentication is not configured. Contact support.",
+    "ssoError": "Could not complete social sign-in.",
+    "or": "or",
+    "emailAuthError": "Could not sign in with email and password."
+  },
+  "studentRegister": {
+    "title": "Student sign up",
+    "subtitle": "Create your account with email and password",
+    "confirmPassword": "Confirm password",
+    "createAccount": "Create account",
+    "creating": "Creating account...",
+    "alreadyHaveAccount": "Already have an account?",
+    "passwordMismatch": "Passwords do not match.",
+    "passwordTooShort": "Password must be at least 6 characters.",
+    "errorDefault": "Could not create account.",
+    "existingAccountLogin": "This email already has an account. Use the same password to continue or go back to login."
   },
   "activation": {
     "title": "Link your account",
     "subtitle": "Enter the 5-digit code your trainer sent you",
     "linkAccount": "Link account",
     "linking": "Linking...",
-    "confirmTransfer": "Confirm trainer change"
+    "confirmTransfer": "Confirm trainer change",
+    "noCodeHint": "The 5-digit code is sent by your personal trainer. If you have not received it yet, ask your trainer before continuing.",
+    "noCodeBackToLogin": "I don't have a code — back to login",
+    "backToLogin": "Back to login",
+    "leaving": "Leaving...",
+    "abandonError": "Could not go back. Please try again."
   },
   "vincular": {
     "title": "Welcome to Gym Code",
     "subtitle": "Sign in and link your account to your personal trainer",
     "continue": "Continue",
-    "alreadyHaveAccount": "I already have an account — sign in"
+    "alreadyHaveAccount": "I already have an account — sign in",
+    "detecting": "Finding the best way to continue…",
+    "openingApp": "Trying to open Gym Code on your phone…",
+    "redirectToStore": "Opening the App Store to install Gym Code…",
+    "androidWebFallback": "Opening sign-in to link your account…",
+    "androidComingSoon": "Google Play coming soon. For now, sign in in the browser.",
+    "storeFallbackHint": "If the store does not open, tap the button above.",
+    "openInApp": "Open in app",
+    "downloadApp": "Download the app",
+    "continueInBrowser": "Continue in browser",
+    "mobileHint": "If the app does not open, download it from the store or continue here.",
+    "inAppBrowserHint": "Open this link in Safari or Chrome to install the app, or continue in the browser.",
+    "desktopHint": "On desktop, continue in the browser to link your account.",
+    "iosStore": "Download on the App Store",
+    "androidStore": "Download on Google Play"
   },
   "forgotPassword": {
     "title": "Forgot password",
@@ -56,6 +89,19 @@
     "backToLogin": "Back to login",
     "successDefault": "If the email is registered, you will receive a password reset link within a few minutes.",
     "errorDefault": "Error sending request. Please try again."
+  },
+  "studentForgotPassword": {
+    "title": "Forgot password",
+    "subtitle": "Enter your student account email. We'll send you a link to create a new password.",
+    "sendLink": "Send link",
+    "sending": "Sending...",
+    "backToLogin": "Back to student login",
+    "successDefault": "If the email is registered, you will receive a password reset link within a few minutes. Check your spam folder too.",
+    "errorDefault": "Error sending request. Please try again."
+  },
+  "studentResetPassword": {
+    "title": "New student password",
+    "subtitle": "Create a new password to access your Gym Code account."
   },
   "resetPassword": {
     "title": "Reset password",

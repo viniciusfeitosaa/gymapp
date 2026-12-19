@@ -6,7 +6,14 @@ import { z } from 'zod';
 import { signAuthToken } from '../utils/authToken';
 import { verifyFirebaseIdToken } from '../utils/firebaseAuth';
 import { AuthRequest } from '../middlewares/auth.middleware';
-import { buildPasswordResetEmail, isEmailConfigured, sendMail } from '../services/email.service';
+import {
+  buildPasswordResetEmail,
+  buildStudentPasswordResetEmail,
+  buildStudentActivationReminderEmail,
+  isEmailConfigured,
+  sendMail,
+} from '../services/email.service';
+import { getFirebaseAdmin, isFirebaseConfigured } from '../config/firebaseAdmin';
 
 // Schemas de validação
 const registerSchema = z.object({
@@ -493,6 +500,91 @@ export class AuthController {
         return res.status(400).json({ error: error.errors[0].message });
       }
       console.error('Forgot password error:', error);
+      return res.status(500).json({ error: 'Erro ao processar solicitação' });
+    }
+  }
+
+  async studentForgotPassword(req: Request, res: Response) {
+    const genericMessage =
+      'Se o e-mail estiver cadastrado, você receberá um link para redefinir a senha em alguns minutos.';
+
+    try {
+      const { email } = forgotPasswordSchema.parse(req.body);
+      const normalizedEmail = email.toLowerCase().trim();
+
+      if (!isFirebaseConfigured()) {
+        return res.status(503).json({
+          error: 'Autenticação de alunos indisponível no momento. Tente novamente mais tarde.',
+        });
+      }
+
+      if (!isEmailConfigured()) {
+        return res.status(503).json({
+          error: 'Envio de e-mail indisponível. Tente novamente mais tarde.',
+        });
+      }
+
+      const student = await prisma.student.findFirst({
+        where: { email: { equals: normalizedEmail, mode: 'insensitive' } },
+        select: { name: true, accessCode: true, firebaseUid: true, activationStatus: true },
+      });
+
+      if (!student) {
+        console.log(`[studentForgotPassword] e-mail não cadastrado: ${normalizedEmail}`);
+        return res.json({ message: genericMessage });
+      }
+
+      const admin = getFirebaseAdmin()!;
+      let firebaseLink: string;
+      try {
+        firebaseLink = await admin.auth().generatePasswordResetLink(normalizedEmail, {
+          url: `${getFrontendBaseUrl()}/login`,
+        });
+      } catch (firebaseError: unknown) {
+        const code = (firebaseError as { code?: string })?.code;
+        if (code === 'auth/user-not-found') {
+          const activateUrl = `${getFrontendBaseUrl()}/vincular?code=${encodeURIComponent(student.accessCode)}`;
+          const firstName = student.name.trim().split(/\s+/)[0] || student.name;
+          const emailContent = buildStudentActivationReminderEmail({
+            name: firstName,
+            accessCode: student.accessCode,
+            activateUrl,
+          });
+          await sendMail({ to: normalizedEmail, ...emailContent });
+          console.log(`[studentForgotPassword] e-mail de ativação enviado: ${normalizedEmail}`);
+          return res.json({ message: genericMessage });
+        }
+        throw firebaseError;
+      }
+
+      const oobCode = new URL(firebaseLink).searchParams.get('oobCode');
+      if (!oobCode) {
+        console.error('[studentForgotPassword] oobCode ausente no link Firebase');
+        return res.status(500).json({ error: 'Erro ao gerar link de redefinição' });
+      }
+
+      const resetUrl = `${getFrontendBaseUrl()}/student/reset-password?oobCode=${encodeURIComponent(oobCode)}`;
+      const firstName = student.name.trim().split(/\s+/)[0] || student.name;
+      const emailContent = buildStudentPasswordResetEmail({
+        name: firstName,
+        resetUrl,
+      });
+
+      await sendMail({
+        to: normalizedEmail,
+        ...emailContent,
+      });
+
+      console.log(
+        `[studentForgotPassword] e-mail de redefinição enviado: ${normalizedEmail} (dbUid=${student.firebaseUid ? 'sim' : 'não'}, status=${student.activationStatus})`
+      );
+
+      return res.json({ message: genericMessage });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: error.errors[0].message });
+      }
+      console.error('Student forgot password error:', error);
       return res.status(500).json({ error: 'Erro ao processar solicitação' });
     }
   }

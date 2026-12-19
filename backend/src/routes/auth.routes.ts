@@ -9,6 +9,7 @@ const authController = new AuthController();
 router.post('/personal/register', authController.registerPersonal.bind(authController));
 router.post('/personal/login', authController.loginPersonal.bind(authController));
 router.post('/forgot-password', authController.forgotPassword.bind(authController));
+router.post('/student/forgot-password', authController.studentForgotPassword.bind(authController));
 router.post('/reset-password', authController.resetPassword.bind(authController));
 router.post('/student/sso', authController.studentSso.bind(authController));
 router.post('/student/bind', authenticateStudent, authController.studentBind.bind(authController));

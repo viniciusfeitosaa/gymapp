@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Crown, ExternalLink, Loader2, Smartphone } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { Crown, ExternalLink, Loader2, Smartphone, CreditCard } from 'lucide-react';
 import {
+  createAsaasCheckout,
   fetchSubscriptionStatus,
   requestCancelInfo,
+  syncSubscription,
   type SubscriptionStatus,
 } from '../services/subscription.service';
 import { isNativeApp, nativePlatform } from '../lib/nativeStoreBilling';
@@ -31,6 +34,7 @@ function detectManagePlatform(): 'ios' | 'android' {
 
 export function SubscriptionPanel({ isPro, onProActivated }: Props) {
   const { t } = useTranslation();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [status, setStatus] = useState<SubscriptionStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
@@ -54,16 +58,67 @@ export function SubscriptionPanel({ isPro, onProActivated }: Props) {
     loadStatus();
   }, [loadStatus, isPro]);
 
+  // Retorno do checkout Asaas (?subscription=success)
+  useEffect(() => {
+    if (isNativeApp()) return;
+    if (searchParams.get('subscription') !== 'success') return;
+
+    let cancelled = false;
+    (async () => {
+      setActionLoading(true);
+      try {
+        const result = (await syncSubscription()) as {
+          activated?: boolean;
+          isPro?: boolean;
+        };
+        if (cancelled) return;
+        if (result.activated || result.isPro) {
+          setMessage(t('subscription.activated'));
+          await loadStatus();
+          onProActivated?.();
+        } else {
+          setMessage(t('subscription.pendingActivation', 'Pagamento recebido. A ativação pode levar alguns segundos — atualize em instantes.'));
+        }
+      } catch {
+        if (!cancelled) setError(t('subscription.loadError'));
+      } finally {
+        if (!cancelled) {
+          setActionLoading(false);
+          const next = new URLSearchParams(searchParams);
+          next.delete('subscription');
+          setSearchParams(next, { replace: true });
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [searchParams, setSearchParams, loadStatus, onProActivated, t]);
+
   const openManageSubscriptions = async () => {
     setActionLoading(true);
     setMessage('');
     setError('');
     try {
+      if (status?.billingProvider === 'asaas') {
+        const info = await requestCancelInfo();
+        if (info.success) {
+          setMessage(t('subscription.cancelled', 'Assinatura cancelada. Você volta ao plano Free.'));
+          await loadStatus();
+          onProActivated?.();
+          return;
+        }
+        setMessage(info.message);
+        return;
+      }
+
       await openNativeSubscriptionManagement();
       const info = await requestCancelInfo();
       const platform = detectManagePlatform();
-      const url = platform === 'ios' ? info.manageUrls.ios : info.manageUrls.android;
-      await openExternalUrl(url);
+      const url =
+        platform === 'ios' ? info.manageUrls?.ios : info.manageUrls?.android;
+      if (url) await openExternalUrl(url);
       setMessage(t(storePlatformKey('subscription.cancelHint')));
     } catch (err: unknown) {
       const apiErr = err as {
@@ -92,6 +147,7 @@ export function SubscriptionPanel({ isPro, onProActivated }: Props) {
     setError('');
 
     try {
+      // Apps nativos: App Store / Google Play (regra Apple)
       if (isNativeApp()) {
         await purchaseProSubscription();
         setMessage(t('subscription.activated'));
@@ -100,18 +156,38 @@ export function SubscriptionPanel({ isPro, onProActivated }: Props) {
         return;
       }
 
-      const urls = status?.manageUrls;
-      const platform = detectManagePlatform();
-      const listing =
-        platform === 'ios'
-          ? urls?.appStoreListing || import.meta.env.VITE_APP_STORE_URL
-          : urls?.playStoreListing || import.meta.env.VITE_PLAY_STORE_URL;
-
-      if (listing) {
-        window.open(listing, '_blank', 'noopener,noreferrer');
-        setMessage(t('subscription.storeMessage'));
-      } else {
-        setMessage(t('subscription.downloadAppMessage'));
+      // Navegador: checkout Asaas
+      try {
+        const { url } = await createAsaasCheckout();
+        window.location.href = url;
+        return;
+      } catch (asaasErr: unknown) {
+        const apiErr = asaasErr as {
+          response?: { data?: { error?: string; code?: string }; status?: number };
+        };
+        const code = apiErr.response?.data?.code;
+        if (code === 'CPF_REQUIRED') {
+          setError(
+            apiErr.response?.data?.error ||
+              'Cadastre seu CPF nas informações da conta para assinar o Pro.'
+          );
+          return;
+        }
+        if (code === 'ASAAS_NOT_CONFIGURED' || apiErr.response?.status === 503) {
+          // Fallback: links das lojas se Asaas não estiver configurado
+          const urls = status?.manageUrls;
+          const platform = detectManagePlatform();
+          const listing =
+            platform === 'ios'
+              ? urls?.appStoreListing || import.meta.env.VITE_APP_STORE_URL
+              : urls?.playStoreListing || import.meta.env.VITE_PLAY_STORE_URL;
+          if (listing) {
+            window.open(listing, '_blank', 'noopener,noreferrer');
+            setMessage(t('subscription.storeMessage'));
+            return;
+          }
+        }
+        throw asaasErr;
       }
     } catch (err: unknown) {
       setError(getPurchaseErrorMessage(err));
@@ -156,7 +232,12 @@ export function SubscriptionPanel({ isPro, onProActivated }: Props) {
         </ul>
 
         <div className="space-y-4 border-t border-dark-200 pt-4">
-          {status?.storeSubscriptionId && (
+          {status?.billingProvider === 'asaas' && (
+            <p className="text-xs text-dark-400">
+              {t('subscription.linkedToAsaas', 'Assinatura via cartão (Asaas).')}
+            </p>
+          )}
+          {status?.storeSubscriptionId && status?.billingProvider !== 'asaas' && (
             <p className="text-xs text-dark-400">{t('subscription.linkedToStore')}</p>
           )}
           <button
@@ -197,6 +278,9 @@ export function SubscriptionPanel({ isPro, onProActivated }: Props) {
             <strong>{t('subscription.productName')}</strong>
           </p>
           <p>{t('subscription.autoRenew')}</p>
+          {!isNativeApp() && (
+            <p className="text-dark-500">R$ 29,90/mês via cartão (Asaas)</p>
+          )}
         </div>
         <ul className="space-y-1.5 text-sm text-dark-600 mb-4">
           <li className="flex items-center gap-2">
@@ -206,7 +290,10 @@ export function SubscriptionPanel({ isPro, onProActivated }: Props) {
             <span className="text-emerald-500">✓</span> {t('subscription.benefitAllFeatures')}
           </li>
           <li className="flex items-center gap-2">
-            <span className="text-emerald-500">✓</span> {t(storePlatformKey('subscription.benefitSecurePay'))}
+            <span className="text-emerald-500">✓</span>{' '}
+            {isNativeApp()
+              ? t(storePlatformKey('subscription.benefitSecurePay'))
+              : t('subscription.benefitSecurePayWeb', 'Pagamento seguro via Asaas')}
           </li>
         </ul>
         <button
@@ -217,10 +304,15 @@ export function SubscriptionPanel({ isPro, onProActivated }: Props) {
         >
           {actionLoading ? (
             <Loader2 className="w-5 h-5 animate-spin" />
-          ) : (
+          ) : isNativeApp() ? (
             <>
               <Smartphone className="w-5 h-5" />
-              {isNativeApp() ? t('subscription.subscribeNow') : t(storePlatformKey('subscription.subscribeViaStore'))}
+              {t('subscription.subscribeNow')}
+            </>
+          ) : (
+            <>
+              <CreditCard className="w-5 h-5" />
+              {t('subscription.subscribeAsaas', 'Assinar Pro — R$ 29,90/mês')}
             </>
           )}
         </button>
@@ -229,7 +321,10 @@ export function SubscriptionPanel({ isPro, onProActivated }: Props) {
       {!isNativeApp() && (
         <p className="text-xs text-dark-500 flex items-start gap-2">
           <Smartphone className="w-4 h-4 shrink-0 mt-0.5" />
-          {t('subscription.browserNote')}
+          {t(
+            'subscription.browserAsaasNote',
+            'No navegador a assinatura é cobrada via Asaas. Nos apps iOS/Android, a cobrança é pela App Store ou Google Play.'
+          )}
         </p>
       )}
       {message && <p className="text-sm text-emerald-700">{message}</p>}

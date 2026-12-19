@@ -1,46 +1,17 @@
-# Landing Page - Gym Code
+# landingpage/ — não é a landing canônica
 
-Página de apresentação do **Gym Code** para novos usuários conhecerem o sistema.
+Esta pasta **não** é a fonte de verdade da landing do My Gym Code.
 
-## Estrutura
+A landing **servida em produção** na raiz `https://mygymcode.com/` vive em:
 
-- **index.html** – Página única com: hero, como funciona, recursos, para quem é e CTA
-- **styles.css** – Estilos (identidade visual do app: laranja, escuro, Poppins/Inter)
-- **script.js** – Menu mobile e comportamento básico
+**[`frontend/public/landing/`](../frontend/public/landing/)**
 
-## Como usar
+O Nginx (`frontend/nginx.conf`) mapeia `/` para essa pasta. `/landing/` redireciona para a raiz. Edite só `frontend/public/landing/`.
 
-### Ver localmente
+O conteúdo daqui é cópia legada / referência de marketing. Mudanças só nesta pasta **não** entram no deploy Docker.
 
-Abra o `index.html` no navegador (duplo clique ou arrastar para o Chrome/Edge).  
-Ou use um servidor estático, por exemplo:
+Não mover binários grandes desta pasta para `releases/`.
 
-```bash
-# Na pasta landingpage
-npx serve .
-# ou
-python -m http.server 8080
-```
+## Analytics / pixel
 
-Depois acesse `http://localhost:8080` (ou a porta que o serve indicar).
-
-### Links para o app
-
-Os botões "Entrar" e "Criar conta" apontam para `/login` e `/register`.  
-Em produção, ajuste para a URL real do app, por exemplo:
-
-- `https://seu-dominio.com/login`
-- `https://seu-dominio.com/register`
-
-Basta editar os `href` no `index.html` na seção **CTA** e no **footer**.
-
-### Deploy
-
-A pasta é estática (HTML + CSS + JS). Pode ser publicada em:
-
-- **Netlify** – arrastar a pasta ou conectar o repo
-- **Vercel** – configurar a raiz como `landingpage`
-- **GitHub Pages** – apontar o build/public para a pasta `landingpage`
-- Qualquer hospedagem de arquivos estáticos
-
-Não depende do frontend React nem do backend do Gym Code.
+Configure via variáveis de ambiente no build ou snippet documentado em `frontend/public/landing/` (ver comentários em `index.html`). Não invente IDs de GTM/Meta Pixel.

@@ -1,10 +1,14 @@
 import { api } from './api';
 
+export type BillingProvider = 'store' | 'asaas' | null;
+
 export type SubscriptionStatus = {
   isPro: boolean;
   maxStudentsAllowed: number;
-  billingProvider: 'store' | null;
+  billingProvider: BillingProvider;
   storeSubscriptionId: string | null;
+  asaasSubscriptionId?: string | null;
+  webCheckoutAvailable?: boolean;
   manageUrls: {
     ios: string;
     android: string;
@@ -30,6 +34,11 @@ export async function syncSubscription() {
   return data;
 }
 
+export async function createAsaasCheckout(): Promise<{ url: string }> {
+  const { data } = await api.post<{ url: string }>('/subscription/create-checkout');
+  return data;
+}
+
 export async function verifyPurchase(payload: VerifyPurchasePayload) {
   const { data } = await api.post('/subscription/verify-purchase', payload);
   return data;
@@ -37,5 +46,10 @@ export async function verifyPurchase(payload: VerifyPurchasePayload) {
 
 export async function requestCancelInfo() {
   const { data } = await api.post('/subscription/cancel');
-  return data as { message: string; manageUrls: SubscriptionStatus['manageUrls'] };
+  return data as {
+    message: string;
+    code?: string;
+    success?: boolean;
+    manageUrls?: SubscriptionStatus['manageUrls'];
+  };
 }

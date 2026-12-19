@@ -1,11 +1,20 @@
 import { Capacitor } from '@capacitor/core';
-import { PushNotifications } from '@capacitor/push-notifications';
 import { api } from '../services/api';
 import { isCapacitorApp } from './capacitorApp';
 import { dispatchNotificationReceived, navigateFromNotification, type NotificationPayload } from './notificationNavigation';
 
+type FirebaseMessagingModule = typeof import('@capacitor-firebase/messaging');
+
 let currentToken: string | null = null;
 let listenersAttached = false;
+let messagingModulePromise: Promise<FirebaseMessagingModule> | null = null;
+
+async function getFirebaseMessagingModule(): Promise<FirebaseMessagingModule> {
+  if (!messagingModulePromise) {
+    messagingModulePromise = import('@capacitor-firebase/messaging');
+  }
+  return messagingModulePromise;
+}
 
 function parsePayload(data: Record<string, unknown> | undefined): NotificationPayload {
   if (!data) return {};
@@ -26,26 +35,25 @@ async function registerTokenWithBackend(token: string) {
   await api.post('/devices/register', { token, platform });
 }
 
-function attachListeners() {
-  PushNotifications.addListener('registration', async (event) => {
-    currentToken = event.value;
+async function attachListeners() {
+  const { FirebaseMessaging } = await getFirebaseMessagingModule();
+
+  FirebaseMessaging.addListener('tokenReceived', async (event) => {
+    currentToken = event.token;
     try {
-      await registerTokenWithBackend(event.value);
+      await registerTokenWithBackend(event.token);
     } catch (error) {
       console.warn('[Push] Falha ao registrar token no backend:', error);
     }
   });
 
-  PushNotifications.addListener('registrationError', (error) => {
-    console.error('[Push] Erro de registro:', error);
-  });
-
-  PushNotifications.addListener('pushNotificationReceived', () => {
+  FirebaseMessaging.addListener('notificationReceived', () => {
     dispatchNotificationReceived();
   });
 
-  PushNotifications.addListener('pushNotificationActionPerformed', (event) => {
-    const payload = parsePayload(event.notification.data as Record<string, unknown> | undefined);
+  FirebaseMessaging.addListener('notificationActionPerformed', (event) => {
+    const data = event.notification?.data as Record<string, unknown> | undefined;
+    const payload = parsePayload(data);
     navigateFromNotification(payload);
     dispatchNotificationReceived();
   });
@@ -57,18 +65,30 @@ export async function initPushNotifications() {
   const platform = Capacitor.getPlatform();
   if (platform !== 'ios' && platform !== 'android') return;
 
-  if (!listenersAttached) {
-    attachListeners();
-    listenersAttached = true;
-  }
+  try {
+    const { FirebaseMessaging } = await getFirebaseMessagingModule();
 
-  let permission = await PushNotifications.checkPermissions();
-  if (permission.receive === 'prompt') {
-    permission = await PushNotifications.requestPermissions();
-  }
-  if (permission.receive !== 'granted') return;
+    if (!listenersAttached) {
+      await attachListeners();
+      listenersAttached = true;
+    }
 
-  await PushNotifications.register();
+    let permission = await FirebaseMessaging.checkPermissions();
+    if (permission.receive === 'prompt') {
+      permission = await FirebaseMessaging.requestPermissions();
+    }
+    if (permission.receive !== 'granted') return;
+
+    const { token } = await FirebaseMessaging.getToken();
+    currentToken = token;
+    try {
+      await registerTokenWithBackend(token);
+    } catch (error) {
+      console.warn('[Push] Falha ao registrar token inicial:', error);
+    }
+  } catch (error) {
+    console.warn('[Push] Plugin indisponível ou falhou ao iniciar:', error);
+  }
 }
 
 export async function unregisterPushDevice() {
@@ -79,6 +99,8 @@ export async function unregisterPushDevice() {
 
   try {
     await api.delete('/devices/unregister', { data: { token } });
+    const { FirebaseMessaging } = await getFirebaseMessagingModule();
+    await FirebaseMessaging.deleteToken();
   } catch (error) {
     console.warn('[Push] Falha ao remover token:', error);
   }

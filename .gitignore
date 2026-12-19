@@ -24,7 +24,10 @@ passwords.txt
 .password
 *apikey*
 config/secrets/
-secrets/google-play-service-account.json
+# Segredos locais — permite só README de exemplo
+secrets/*
+!secrets/README.md
+*.p8
 
 # Builds de loja (gerados localmente — não versionar)
 releases/*.aab
@@ -39,7 +42,7 @@ yarn-debug.log*
 yarn-error.log*
 lerna-debug.log*
 .pnpm-debug.log*
-package-lock.json
+# package-lock.json é versionado (reproducibilidade Docker/CI)
 yarn.lock
 pnpm-lock.yaml
 

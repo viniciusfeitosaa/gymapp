@@ -38,7 +38,9 @@ export default function ProtectedRoute({
   const effectiveUser = user ?? (stored.user as typeof user);
 
   if (!hasToken || effectiveType !== userType) {
-    return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+    const loginPath =
+      userType === 'student' || effectiveType === 'student' ? '/login?tipo=aluno' : '/login';
+    return <Navigate to={loginPath} replace state={{ from: location.pathname }} />;
   }
 
   if (userType === 'student') {
@@ -47,7 +49,7 @@ export default function ProtectedRoute({
         return <Navigate to="/student/dashboard" replace />;
       }
       if (effectiveActivation !== 'PENDING') {
-        return <Navigate to="/login" replace />;
+        return <Navigate to="/login?tipo=aluno" replace />;
       }
       return <>{children}</>;
     }

@@ -1,102 +1,49 @@
-# 💪 Gym Code
+# My Gym Code
 
-Sistema profissional para Personal Trainers gerenciarem alunos, treinos e acompanhamento de evolução.
+Plataforma B2B para personal trainers: alunos, treinos, marca própria e área do aluno.  
+Produção de validação: [https://mygymcode.com](https://mygymcode.com) no Mac mini M1.
 
-## 🚀 Tecnologias
+## Documentação
 
-### Frontend
-- React.js + TypeScript
-- Vite
-- TailwindCSS
-- Axios
-- React Router DOM
+Toda a documentação de produto e operação está em **[`docs/`](./docs/)** (numeração `NN.MM`, docs-as-code).
 
-### Backend
-- Node.js + Express + TypeScript
-- Prisma ORM
-- PostgreSQL (Neon Database)
-- JWT Authentication
-- Bcrypt
+| Entrada | Documento |
+|---------|-----------|
+| Mapa | [`docs/01-navegacao/01.01-indice.md`](./docs/01-navegacao/01.01-indice.md) |
+| Dia a dia | [`docs/01-navegacao/01.05-regras-do-dia-a-dia.md`](./docs/01-navegacao/01.05-regras-do-dia-a-dia.md) |
+| Onboarding | [`docs/01-navegacao/01.02-onboarding.md`](./docs/01-navegacao/01.02-onboarding.md) |
+| Docs as code | [`docs/01-navegacao/01.03-docs-as-code.md`](./docs/01-navegacao/01.03-docs-as-code.md) |
+| Mapa de bordo | [`docs/01-navegacao/01.04-mapa-de-bordo.md`](./docs/01-navegacao/01.04-mapa-de-bordo.md) |
+| Agentes IA | [`AGENTS.md`](./AGENTS.md) |
+| Segurança | [`SECURITY.md`](./SECURITY.md) |
 
-### DevOps
-- Docker + Docker Compose
-
-## 📦 Instalação
-
-### Requisitos
-- Node.js 18+
-- Docker & Docker Compose
-- PostgreSQL (ou usar Neon Database)
-
-### Backend
+## Rodar localmente
 
 ```bash
-cd backend
-npm install
-npx prisma generate
-npx prisma migrate dev
-npm run dev
-```
-
-### Frontend
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-### Docker (Homelab — Mac Mini)
-
-```bash
-# Setup completo (primeira vez)
-make setup
-
-# Ou manualmente:
+git clone git@github.com:viniciusfeitosaa/gymapp.git
+cd gymapp
 cp .env.example .env
-docker compose -f docker-compose.prod.yml up -d --build
-```
-
-**Guia completo:** [HOMELAB_SETUP.md](./HOMELAB_SETUP.md)
-
-### Docker (Desenvolvimento)
-
-```bash
 make dev
-# ou: docker compose -f docker-compose.dev.yml up --build
 ```
 
-## 🔧 Configuração
+- Frontend: `http://localhost:5173`
+- Backend: `http://localhost:3001`
 
-1. Copie `.env.example` para `.env` na raiz do projeto
-2. Configure as variáveis de ambiente:
-   - `DATABASE_URL`: String de conexão PostgreSQL
-   - `JWT_SECRET`: Chave secreta para JWT
-3. Execute as migrações do Prisma
+Produção no Mac mini: `make setup` / `./scripts/deploy-macmini.sh` — ver [`docs/05-operacao/05.01-setup-macmini.md`](./docs/05-operacao/05.01-setup-macmini.md).
 
-## 📱 Funcionalidades
+## Variáveis de ambiente
 
-### Para Personal Trainers
-- Dashboard com lista de alunos
-- Criar e gerenciar alunos
-- Criar fichas de treino personalizadas
-- Acompanhar evolução e progresso
-- Sistema de mensagens
-- Relatórios
+Fonte: [`.env.example`](./.env.example). Nunca commitar `.env` nem `infra/cloudflared/credentials.json`.
 
-### Para Alunos
-- Login com código de 5 dígitos
-- Visualizar treino do dia
-- Marcar exercícios como concluídos
-- Registrar evolução (peso, medidas)
-- Enviar mensagens ao Personal
+## Stack
 
-## 🌐 Acesso
+| Camada | Tecnologia |
+|--------|------------|
+| Frontend | Vite, React, TypeScript, Tailwind, Capacitor |
+| Backend | Node.js, Express, TypeScript, Prisma |
+| Dados | PostgreSQL 16 |
+| Borda | Caddy + Cloudflare Tunnel |
+| E-mail | Maddy (+ relay Brevo) |
+| Mobile | `com.mygymcode.app` |
 
-- **Frontend:** http://localhost:5173
-- **Backend:** http://localhost:3001
-- **Prisma Studio:** `npx prisma studio`
-
-## 📄 Licença
-
-Projeto privado - Todos os direitos reservados
+Landing canônica: [`frontend/public/landing/`](./frontend/public/landing/).

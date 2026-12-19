@@ -1,0 +1,26 @@
+{
+  "main": {
+    "id": "main",
+    "type": "split",
+    "children": [
+      {
+        "id": "leaf-home",
+        "type": "leaf",
+        "state": {
+          "type": "markdown",
+          "state": {
+            "file": "Home.md",
+            "mode": "source"
+          }
+        }
+      }
+    ],
+    "direction": "vertical"
+  },
+  "active": "leaf-home",
+  "lastOpenFiles": [
+    "Home.md",
+    "README.md",
+    "01-navegacao/01.01-indice.md"
+  ]
+}
