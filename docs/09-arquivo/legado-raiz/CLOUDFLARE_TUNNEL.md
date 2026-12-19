@@ -10,8 +10,8 @@ Usuário → Cloudflare (HTTPS) → Tunnel → cloudflared (Docker) → Caddy �
 
 Arquivos locais:
 
-- [`infra/cloudflared/config.yml`](infra/cloudflared/config.yml) — rotas ingress
-- [`infra/cloudflared/credentials.json`](infra/cloudflared/credentials.json) — segredo do túnel (não commitar)
+- [`infra/cloudflared/config.yml`](../../../infra/cloudflared/config.yml) — rotas ingress
+- `infra/cloudflared/credentials.json` — segredo do túnel (não commitar; o arquivo não entra no Git)
 
 ---
 
@@ -117,8 +117,8 @@ CORS_ORIGINS=https://www.mygymcode.com
 
 # Opcional — atualizar ingress (www) via API
 # CLOUDFLARE_API_TOKEN=
-# CLOUDFLARE_ACCOUNT_ID=e74bbfe39f2c7d54e214eddcdcd2d3a0
-# CLOUDFLARE_TUNNEL_ID=a1a7da43-11ca-42ba-8f1c-fda18998fb43
+# CLOUDFLARE_ACCOUNT_ID=   # copiar do painel; não versionar
+# CLOUDFLARE_TUNNEL_ID=     # copiar do painel; não versionar
 ```
 
 `CLOUDFLARE_TUNNEL_TOKEN` não é mais necessário com `credentials.json`.
@@ -157,7 +157,7 @@ Rede local: **http://192.168.18.142**
 ### DNS local aponta para IP da operadora
 
 - Roteador/DNS local pode resolver `mygymcode.com` para `201.148.122.166`.
-- Teste com: `curl --resolve mygymcode.com:443:104.21.18.245 -sI https://mygymcode.com`
+- Teste com: `curl --resolve mygymcode.com:443:<IP_CLOUDFLARE> -sI https://mygymcode.com`
 - Use DNS público (1.1.1.1) no Mac ou aguarde propagação.
 
 ### Tunnel não conecta

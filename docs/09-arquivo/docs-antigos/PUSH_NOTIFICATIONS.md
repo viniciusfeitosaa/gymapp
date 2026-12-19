@@ -30,7 +30,7 @@ Adicione ao `.env` na raiz do projeto (ou secrets do deploy):
 ```env
 FIREBASE_PROJECT_ID=seu-projeto
 FIREBASE_CLIENT_EMAIL=firebase-adminsdk-xxxxx@seu-projeto.iam.gserviceaccount.com
-FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
+FIREBASE_PRIVATE_KEY="(colar a chave do JSON da service account; nunca versionar)"
 ```
 
 Após deploy, rode a migration:
