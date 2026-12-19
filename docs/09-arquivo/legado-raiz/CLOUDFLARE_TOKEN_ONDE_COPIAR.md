@@ -100,7 +100,7 @@ Na página do túnel, status do conector deve ficar **Healthy** / **Conectado** 
 Tunnel ID (ERRADO):     d5d1a76c-7985-49a3-ad95-acb0d6cbaa52
                         ↑ 36 caracteres, com hífens
 
-Token (CERTO):          eyJhIjoiN2JkMzE4NGYtYjRkMy00...
+Token (CERTO):          eyJhIjoiXXXXXXXX...  (exemplo fictício; o valor real fica só no Mac, nunca no Git)
                         ↑ ~180–250 caracteres, UMA linha, começa com eyJ
                         (não tem pontos — não é JWT de 3 partes)
 ```
