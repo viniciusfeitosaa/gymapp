@@ -67,9 +67,8 @@ submission tcp://0.0.0.0:587 {
 
 # Relay externo (Brevo, Gmail App Password, etc.) — porta 587, sem porta 25
 target.smtp outbound_relay {
-    targets tls://__SMTP_RELAY_HOST__:__SMTP_RELAY_PORT__
+    targets tls://__SMTP_RELAY_HOST__:465
     auth plain __SMTP_RELAY_USER__ __SMTP_RELAY_PASS__
-    starttls yes
 }
 
 target.queue relay_queue {

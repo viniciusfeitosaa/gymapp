@@ -28,25 +28,58 @@
     "signingIn": "Entrando...",
     "noAccount": "Não tem cadastro?",
     "registerHere": "Cadastre-se aqui",
-    "studentSsoHint": "Entre com sua conta Google ou Apple",
+    "studentSsoHint": "Ou entre com Google ou Apple",
     "continueWithGoogle": "Continuar com Google",
     "continueWithApple": "Continuar com Apple",
     "studentBindAfterSso": "Na próxima etapa você informará o código de 5 dígitos do seu personal.",
-    "ssoNotConfigured": "Login social não configurado. Contate o suporte.",
-    "ssoError": "Não foi possível concluir o login social."
+    "ssoNotConfigured": "Autenticação não configurada. Contate o suporte.",
+    "ssoError": "Não foi possível concluir o login social.",
+    "or": "ou",
+    "emailAuthError": "Não foi possível entrar com e-mail e senha."
+  },
+  "studentRegister": {
+    "title": "Cadastro de aluno",
+    "subtitle": "Crie sua conta com e-mail e senha",
+    "confirmPassword": "Confirmar senha",
+    "createAccount": "Criar conta",
+    "creating": "Criando conta...",
+    "alreadyHaveAccount": "Já tem conta?",
+    "passwordMismatch": "As senhas não coincidem.",
+    "passwordTooShort": "A senha deve ter pelo menos 6 caracteres.",
+    "errorDefault": "Não foi possível criar a conta.",
+    "existingAccountLogin": "Este e-mail já tem conta. Use a mesma senha para entrar ou volte ao login."
   },
   "activation": {
     "title": "Vincular sua conta",
     "subtitle": "Informe o código de 5 dígitos que seu personal enviou",
     "linkAccount": "Vincular conta",
     "linking": "Vinculando...",
-    "confirmTransfer": "Confirmar troca de personal"
+    "confirmTransfer": "Confirmar troca de personal",
+    "noCodeHint": "O código de 5 dígitos é enviado pelo seu personal trainer. Se você ainda não recebeu, peça a ele antes de continuar.",
+    "noCodeBackToLogin": "Não tenho código — voltar ao login",
+    "backToLogin": "Voltar ao login",
+    "leaving": "Saindo...",
+    "abandonError": "Não foi possível sair. Tente novamente."
   },
   "vincular": {
     "title": "Bem-vindo ao Gym Code",
     "subtitle": "Faça login e vincule sua conta ao seu personal trainer",
     "continue": "Continuar",
-    "alreadyHaveAccount": "Já tenho conta — fazer login"
+    "alreadyHaveAccount": "Já tenho conta — fazer login",
+    "detecting": "Detectando o melhor caminho para você…",
+    "openingApp": "Tentando abrir o Gym Code no seu celular…",
+    "redirectToStore": "Abrindo a App Store para instalar o Gym Code…",
+    "androidWebFallback": "Abrindo login para vincular sua conta…",
+    "androidComingSoon": "Google Play em breve. Por enquanto, use o login no navegador.",
+    "storeFallbackHint": "Se a loja não abrir, toque no botão acima.",
+    "openInApp": "Abrir no aplicativo",
+    "downloadApp": "Baixar o aplicativo",
+    "continueInBrowser": "Continuar no navegador",
+    "mobileHint": "Se o app não abrir, baixe na loja ou continue aqui no navegador.",
+    "inAppBrowserHint": "Abra este link no Safari ou Chrome para instalar o app, ou continue no navegador.",
+    "desktopHint": "No computador, continue no navegador para vincular sua conta.",
+    "iosStore": "Baixar na App Store",
+    "androidStore": "Baixar na Google Play"
   },
   "forgotPassword": {
     "title": "Esqueci minha senha",
@@ -56,6 +89,19 @@
     "backToLogin": "Voltar ao login",
     "successDefault": "Se o e-mail estiver cadastrado, você receberá um link para redefinir a senha em alguns minutos.",
     "errorDefault": "Erro ao enviar solicitação. Tente novamente."
+  },
+  "studentForgotPassword": {
+    "title": "Esqueci minha senha",
+    "subtitle": "Informe o e-mail da sua conta de aluno. Enviaremos um link em português para criar uma nova senha.",
+    "sendLink": "Enviar link",
+    "sending": "Enviando...",
+    "backToLogin": "Voltar ao login do aluno",
+    "successDefault": "Se o e-mail estiver cadastrado, você receberá um link para redefinir a senha em alguns minutos. Verifique também a caixa de spam.",
+    "errorDefault": "Erro ao enviar solicitação. Tente novamente."
+  },
+  "studentResetPassword": {
+    "title": "Nova senha do aluno",
+    "subtitle": "Crie uma nova senha para acessar sua conta no Gym Code."
   },
   "resetPassword": {
     "title": "Redefinir senha",
@@ -623,7 +669,7 @@
       "paymentPending": "Pendente?",
       "workoutBlocked": "Treino bloqueado",
       "programAdjustmentPending": "Ajuste pendente",
-      "shareMessage": "Olá {{name}}! Baixe o Gym Code e vincule sua conta: {{url}} — seu código de acesso: {{code}}"
+      "shareMessage": "Olá {{name}}! Instale o Gym Code pelo link e use o código {{code}} para vincular sua conta: {{url}}"
     },
     "workouts": {
       "title": "Gestão de Treinos",

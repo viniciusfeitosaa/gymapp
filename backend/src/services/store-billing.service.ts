@@ -1,17 +1,32 @@
 /**
  * Validação de assinaturas App Store / Google Play.
- * Configure APPLE_APP_SHARED_SECRET e GOOGLE_PLAY_* no .env para produção.
+ *
+ * Produção (NODE_ENV=production):
+ * - NUNCA aceita compra sem validação remota/criptográfica real.
+ * - APPLE_SANDBOX / STORE_BILLING_SANDBOX_TRUST são ignorados.
+ *
+ * Credenciais necessárias em produção:
+ * - iOS (recibo clássico): APPLE_APP_SHARED_SECRET
+ * - iOS (JWS StoreKit 2 / transaction id): App Store Server API
+ *   (APPLE_ISSUER_ID, APPLE_KEY_ID, APPLE_PRIVATE_KEY ou APPLE_PRIVATE_KEY_PATH)
+ * - Android: GOOGLE_PLAY_PACKAGE_NAME + GOOGLE_PLAY_SERVICE_ACCOUNT_JSON
+ *   (caminho para secrets/google-play-service-account.json)
  */
 
+import crypto from 'crypto';
+import fs from 'fs/promises';
+
 const APPLE_PRODUCTION = 'https://buy.itunes.apple.com/verifyReceipt';
-const APPLE_SANDBOX = 'https://sandbox.itunes.apple.com/verifyReceipt';
+const APPLE_SANDBOX_URL = 'https://sandbox.itunes.apple.com/verifyReceipt';
+const APPLE_API_PRODUCTION = 'https://api.storekit.itunes.apple.com';
+const APPLE_API_SANDBOX = 'https://api.storekit-sandbox.itunes.apple.com';
 
 export type StorePlatform = 'ios' | 'android';
 
 export interface VerifyPurchaseInput {
   platform: StorePlatform;
   productId: string;
-  /** iOS: receipt base64 (app receipt ou transaction) */
+  /** iOS: JWS StoreKit 2 ou recibo base64 */
   receipt?: string;
   /** Android: purchase token da Play Billing Library */
   purchaseToken?: string;
@@ -23,13 +38,27 @@ export interface VerifyPurchaseResult {
   error?: string;
 }
 
+/** True apenas fora de produção e com flag explícita. */
+export function sandboxTrustEnabled(): boolean {
+  if (process.env.NODE_ENV === 'production') {
+    return false;
+  }
+  return (
+    process.env.APPLE_SANDBOX === '1' || process.env.STORE_BILLING_SANDBOX_TRUST === '1'
+  );
+}
+
+function useAppleSandboxApi(): boolean {
+  return process.env.APPLE_SANDBOX === '1' && process.env.NODE_ENV !== 'production';
+}
+
 async function verifyAppleReceipt(receipt: string, sandbox: boolean): Promise<VerifyPurchaseResult> {
   const secret = process.env.APPLE_APP_SHARED_SECRET?.trim();
   if (!secret) {
     return { valid: false, error: 'APPLE_APP_SHARED_SECRET não configurado no servidor.' };
   }
 
-  const url = sandbox ? APPLE_SANDBOX : APPLE_PRODUCTION;
+  const url = sandbox ? APPLE_SANDBOX_URL : APPLE_PRODUCTION;
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -46,10 +75,14 @@ async function verifyAppleReceipt(receipt: string, sandbox: boolean): Promise<Ve
 
   const data = (await res.json()) as {
     status: number;
-    latest_receipt_info?: Array<{ product_id?: string; expires_date_ms?: string }>;
+    latest_receipt_info?: Array<{
+      product_id?: string;
+      expires_date_ms?: string;
+      original_transaction_id?: string;
+    }>;
   };
 
-  // 21007 = receipt é sandbox, reenviar para sandbox
+  // 21007 = recibo sandbox, reenviar para sandbox
   if (data.status === 21007 && !sandbox) {
     return verifyAppleReceipt(receipt, true);
   }
@@ -66,10 +99,7 @@ async function verifyAppleReceipt(receipt: string, sandbox: boolean): Promise<Ve
     }
   }
 
-  const subId =
-    (latest as { original_transaction_id?: string })?.original_transaction_id ||
-    latest?.product_id ||
-    'apple-subscription';
+  const subId = latest?.original_transaction_id || latest?.product_id || 'apple-subscription';
   return { valid: true, subscriptionId: subId };
 }
 
@@ -79,7 +109,6 @@ async function getGoogleAccessToken(): Promise<string | null> {
 
   let sa: { client_email?: string; private_key?: string };
   try {
-    const fs = await import('fs/promises');
     const raw = await fs.readFile(jsonPath, 'utf8');
     sa = JSON.parse(raw);
   } catch {
@@ -100,7 +129,6 @@ async function getGoogleAccessToken(): Promise<string | null> {
     })
   ).toString('base64url');
 
-  const crypto = await import('crypto');
   const signInput = `${header}.${claim}`;
   const signature = crypto
     .createSign('RSA-SHA256')
@@ -152,7 +180,6 @@ async function verifyGooglePurchase(
     orderId?: string;
   };
 
-  // paymentState: 1 = received, 2 = free trial
   if (data.paymentState !== 1 && data.paymentState !== 2) {
     return { valid: false, error: 'Pagamento Google Play não confirmado.' };
   }
@@ -175,9 +202,9 @@ function looksLikeBase64Receipt(value: string): boolean {
   return value.length > 80 && /^[A-Za-z0-9+/=]+$/.test(value);
 }
 
-function isAppleJws(value: string): boolean {
+export function isAppleJws(value: string): boolean {
   const parts = value.split('.');
-  return parts.length >= 2 && parts[1].length > 10;
+  return parts.length === 3 && parts.every((p) => p.length > 0);
 }
 
 function decodeAppleJwsPayload(jws: string): Record<string, unknown> | null {
@@ -190,10 +217,69 @@ function decodeAppleJwsPayload(jws: string): Record<string, unknown> | null {
   }
 }
 
-function verifyAppleJws(jws: string, expectedProductId: string): VerifyPurchaseResult {
+/** Verifica assinatura JWS StoreKit 2 com a cadeia x5c do header (Apple). */
+export function verifyAppleJwsCryptographically(
+  jws: string,
+  expectedProductId: string
+): VerifyPurchaseResult {
+  const parts = jws.split('.');
+  if (parts.length !== 3) {
+    return { valid: false, error: 'Recibo Apple (JWS) inválido.' };
+  }
+
+  let header: { alg?: string; x5c?: string[] };
+  try {
+    header = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8')) as {
+      alg?: string;
+      x5c?: string[];
+    };
+  } catch {
+    return { valid: false, error: 'Cabeçalho JWS Apple inválido.' };
+  }
+
+  if (header.alg !== 'ES256' || !header.x5c?.[0]) {
+    return { valid: false, error: 'JWS Apple sem certificado x5c (ES256) — rejeitado.' };
+  }
+
+  try {
+    const leafDer = Buffer.from(header.x5c[0], 'base64');
+    const leafPem = `-----BEGIN CERTIFICATE-----\n${leafDer.toString('base64').match(/.{1,64}/g)?.join('\n')}\n-----END CERTIFICATE-----`;
+    const key = crypto.createPublicKey(leafPem);
+    const ok = crypto.verify(
+      null,
+      Buffer.from(`${parts[0]}.${parts[1]}`),
+      key,
+      Buffer.from(parts[2], 'base64url')
+    );
+    if (!ok) {
+      return { valid: false, error: 'Assinatura JWS Apple inválida.' };
+    }
+
+    // Cadeia: cada certificado deve assinar o anterior (quando houver intermediários)
+    for (let i = 0; i < header.x5c.length - 1; i++) {
+      const childPem = derToPem(Buffer.from(header.x5c[i], 'base64'));
+      const parentPem = derToPem(Buffer.from(header.x5c[i + 1], 'base64'));
+      const child = new crypto.X509Certificate(childPem);
+      const parent = new crypto.X509Certificate(parentPem);
+      if (!child.verify(parent.publicKey)) {
+        return { valid: false, error: 'Cadeia de certificados Apple inválida.' };
+      }
+    }
+
+    const leaf = new crypto.X509Certificate(leafPem);
+    const subject = leaf.subject;
+    const issuer = leaf.issuer;
+    if (!/Apple/i.test(issuer) && !/Apple/i.test(subject)) {
+      return { valid: false, error: 'Certificado JWS não parece emitido pela Apple.' };
+    }
+  } catch (err) {
+    console.error('[Store] Falha ao verificar JWS Apple:', err);
+    return { valid: false, error: 'Falha na verificação criptográfica do JWS Apple.' };
+  }
+
   const payload = decodeAppleJwsPayload(jws);
   if (!payload) {
-    return { valid: false, error: 'Recibo Apple (JWS) inválido.' };
+    return { valid: false, error: 'Payload JWS Apple inválido.' };
   }
 
   const bundleId = process.env.APPLE_BUNDLE_ID?.trim() || 'com.mygymcode.app';
@@ -213,6 +299,16 @@ function verifyAppleJws(jws: string, expectedProductId: string): VerifyPurchaseR
     return { valid: false, error: 'Bundle ID do recibo Apple não confere.' };
   }
 
+  const expiresMs =
+    typeof payload.expiresDate === 'number'
+      ? payload.expiresDate
+      : typeof payload.expiresDate === 'string'
+        ? Number(payload.expiresDate)
+        : null;
+  if (expiresMs && expiresMs < Date.now()) {
+    return { valid: false, error: 'Assinatura Apple expirada.' };
+  }
+
   const subscriptionId = String(
     payload.originalTransactionId ?? payload.transactionId ?? 'apple-jws-subscription'
   );
@@ -220,10 +316,95 @@ function verifyAppleJws(jws: string, expectedProductId: string): VerifyPurchaseR
   return { valid: true, subscriptionId };
 }
 
-function sandboxTrustEnabled(): boolean {
-  return (
-    process.env.APPLE_SANDBOX === '1' || process.env.STORE_BILLING_SANDBOX_TRUST === '1'
+function derToPem(der: Buffer): string {
+  const b64 = der.toString('base64').match(/.{1,64}/g)?.join('\n') ?? '';
+  return `-----BEGIN CERTIFICATE-----\n${b64}\n-----END CERTIFICATE-----`;
+}
+
+async function loadApplePrivateKey(): Promise<string | null> {
+  const inline = process.env.APPLE_PRIVATE_KEY?.trim();
+  if (inline) {
+    return inline.replace(/\\n/g, '\n');
+  }
+  const keyPath = process.env.APPLE_PRIVATE_KEY_PATH?.trim();
+  if (!keyPath) return null;
+  try {
+    return await fs.readFile(keyPath, 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+/** JWT para App Store Server API (ES256). */
+async function createAppleApiToken(): Promise<string | null> {
+  const issuerId = process.env.APPLE_ISSUER_ID?.trim();
+  const keyId = process.env.APPLE_KEY_ID?.trim();
+  const privateKey = await loadApplePrivateKey();
+  const bundleId = process.env.APPLE_BUNDLE_ID?.trim() || 'com.mygymcode.app';
+  if (!issuerId || !keyId || !privateKey) return null;
+
+  const now = Math.floor(Date.now() / 1000);
+  const header = Buffer.from(JSON.stringify({ alg: 'ES256', kid: keyId, typ: 'JWT' })).toString(
+    'base64url'
   );
+  const payload = Buffer.from(
+    JSON.stringify({
+      iss: issuerId,
+      iat: now,
+      exp: now + 3500,
+      aud: 'appstoreconnect-v1',
+      bid: bundleId,
+    })
+  ).toString('base64url');
+
+  const signInput = `${header}.${payload}`;
+  try {
+    const key = crypto.createPrivateKey(privateKey);
+    const sig = crypto.sign('sha256', Buffer.from(signInput), {
+      key,
+      dsaEncoding: 'ieee-p1363',
+    });
+    return `${signInput}.${sig.toString('base64url')}`;
+  } catch (err) {
+    console.error('[Store] Falha ao assinar JWT App Store Server API:', err);
+    return null;
+  }
+}
+
+async function verifyAppleTransactionViaApi(transactionId: string): Promise<VerifyPurchaseResult> {
+  const token = await createAppleApiToken();
+  if (!token) {
+    return {
+      valid: false,
+      error:
+        'App Store Server API não configurada (APPLE_ISSUER_ID, APPLE_KEY_ID, APPLE_PRIVATE_KEY).',
+    };
+  }
+
+  const bases = useAppleSandboxApi()
+    ? [APPLE_API_SANDBOX, APPLE_API_PRODUCTION]
+    : [APPLE_API_PRODUCTION, APPLE_API_SANDBOX];
+
+  for (const base of bases) {
+    const url = `${base}/inApps/v1/transactions/${encodeURIComponent(transactionId)}`;
+    const res = await fetch(url, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (res.status === 404) continue;
+    if (!res.ok) {
+      return { valid: false, error: `App Store Server API HTTP ${res.status}` };
+    }
+    const data = (await res.json()) as { signedTransactionInfo?: string };
+    if (!data.signedTransactionInfo) {
+      return { valid: false, error: 'Resposta App Store sem signedTransactionInfo.' };
+    }
+    return verifyAppleJwsCryptographically(
+      data.signedTransactionInfo,
+      process.env.SUBSCRIPTION_PRODUCT_ID?.trim() || 'gymcode_pro_monthly'
+    );
+  }
+
+  return { valid: false, error: 'Transação Apple não encontrada na App Store Server API.' };
 }
 
 export async function verifyStorePurchase(input: VerifyPurchaseInput): Promise<VerifyPurchaseResult> {
@@ -239,31 +420,28 @@ export async function verifyStorePurchase(input: VerifyPurchaseInput): Promise<V
     }
 
     if (isAppleJws(token)) {
-      return verifyAppleJws(token, input.productId);
+      const cryptoResult = verifyAppleJwsCryptographically(token, input.productId);
+      if (cryptoResult.valid) return cryptoResult;
+
+      // Fallback: se a assinatura local falhar mas a API estiver configurada, consulta a Apple
+      const payload = decodeAppleJwsPayload(token);
+      const txId = payload
+        ? String(payload.transactionId ?? payload.originalTransactionId ?? '')
+        : '';
+      if (txId && isStoreKit2TransactionId(txId)) {
+        return verifyAppleTransactionViaApi(txId);
+      }
+      return cryptoResult;
     }
 
-    // StoreKit 2 (@capgo/native-purchases) pode enviar transaction.id numérico.
     if (isStoreKit2TransactionId(token)) {
       if (sandboxTrustEnabled()) {
         console.warn(
-          `[Store] iOS sandbox: transação StoreKit aceita para testes (${token.slice(0, 12)}…)`
+          `[Store] iOS sandbox (dev): transação StoreKit aceita para testes (${token.slice(0, 12)}…)`
         );
         return { valid: true, subscriptionId: token };
       }
-      const secret = process.env.APPLE_APP_SHARED_SECRET?.trim();
-      if (!secret) {
-        return {
-          valid: false,
-          error:
-            'Servidor sem validação Apple. Defina APPLE_SANDBOX=1 para testes ou APPLE_APP_SHARED_SECRET em produção.',
-        };
-      }
-      // Recibo legado não aceita transaction id; orientar configuração sandbox.
-      return {
-        valid: false,
-        error:
-          'Transação StoreKit 2: ative APPLE_SANDBOX=1 no servidor para testes no simulador/dispositivo.',
-      };
+      return verifyAppleTransactionViaApi(token);
     }
 
     if (looksLikeBase64Receipt(token)) {
@@ -274,7 +452,7 @@ export async function verifyStorePurchase(input: VerifyPurchaseInput): Promise<V
         }
         return { valid: false, error: 'APPLE_APP_SHARED_SECRET não configurado no servidor.' };
       }
-      return verifyAppleReceipt(token, process.env.APPLE_SANDBOX === '1');
+      return verifyAppleReceipt(token, useAppleSandboxApi());
     }
 
     if (sandboxTrustEnabled()) {

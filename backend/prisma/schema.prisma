@@ -32,6 +32,7 @@ model PersonalTrainer {
   // Assinatura: plano gratuito = 2 alunos; assinante = ilimitado
   maxStudentsAllowed   Int     @default(2)
   storeSubscriptionId  String? // ID da assinatura na App Store / Google Play
+  asaasSubscriptionId  String? // ID da assinatura recorrente no Asaas (checkout web)
   logoUrl              String? // Caminho público ex.: /api/uploads/logos/{id}.jpg
   brandPrimaryColor    String? // Cor principal (#hex) — visão do aluno
   brandSecondaryColor  String? // Cor secundária (#hex) — gradiente na visão do aluno

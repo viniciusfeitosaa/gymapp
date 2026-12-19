@@ -1,15 +1,33 @@
 const PERSONAL_ID_KEY = 'pendingPersonalId';
+const PERSONAL_ID_DEFERRED_KEY = 'pendingPersonalIdDeferred';
+const PERSONAL_ID_DEFERRED_AT_KEY = 'pendingPersonalIdDeferredAt';
+const DEFERRED_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export function storePendingPersonalId(personalId: string) {
   sessionStorage.setItem(PERSONAL_ID_KEY, personalId);
+  localStorage.setItem(PERSONAL_ID_DEFERRED_KEY, personalId);
+  localStorage.setItem(PERSONAL_ID_DEFERRED_AT_KEY, String(Date.now()));
 }
 
 export function readPendingPersonalId(): string | null {
-  return sessionStorage.getItem(PERSONAL_ID_KEY);
+  const fromSession = sessionStorage.getItem(PERSONAL_ID_KEY);
+  if (fromSession) return fromSession;
+
+  const deferred = localStorage.getItem(PERSONAL_ID_DEFERRED_KEY);
+  const deferredAt = Number(localStorage.getItem(PERSONAL_ID_DEFERRED_AT_KEY) || '0');
+  if (!deferred) return null;
+  if (Date.now() - deferredAt > DEFERRED_TTL_MS) {
+    clearPendingPersonalId();
+    return null;
+  }
+  sessionStorage.setItem(PERSONAL_ID_KEY, deferred);
+  return deferred;
 }
 
 export function clearPendingPersonalId() {
   sessionStorage.removeItem(PERSONAL_ID_KEY);
+  localStorage.removeItem(PERSONAL_ID_DEFERRED_KEY);
+  localStorage.removeItem(PERSONAL_ID_DEFERRED_AT_KEY);
 }
 
 /** Extrai personal_id de URLs web ou custom scheme mygymcode://vincular?personal_id= */

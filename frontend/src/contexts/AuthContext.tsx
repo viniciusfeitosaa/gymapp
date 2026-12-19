@@ -3,7 +3,8 @@ import { api, isApiError } from '../services/api';
 import { User, UserType, StudentActivationStatus } from '../types';
 import { clearAuthStorage, parseStoredJson } from '../lib/storageJson';
 import { initPushNotifications, unregisterPushDevice } from '../lib/pushNotifications';
-import type { SocialAuthProvider } from '../lib/firebaseAuth';
+import type { StudentAuthProvider } from '../lib/firebaseAuth';
+import { deleteCurrentFirebaseUser, signOutFirebase } from '../lib/firebaseAuth';
 
 interface AuthContextData {
   user: User | null;
@@ -11,12 +12,13 @@ interface AuthContextData {
   activationStatus: StudentActivationStatus | null;
   loading: boolean;
   login: (email: string, password: string, type: UserType) => Promise<void>;
-  loginStudentWithSso: (idToken: string, authProvider?: SocialAuthProvider) => Promise<StudentActivationStatus>;
+  loginStudentWithSso: (idToken: string, authProvider?: StudentAuthProvider) => Promise<StudentActivationStatus>;
   bindStudent: (
     accessCode: string,
-    options?: { personalId?: string; confirmTransfer?: boolean; authProvider?: SocialAuthProvider }
+    options?: { personalId?: string; confirmTransfer?: boolean; authProvider?: StudentAuthProvider }
   ) => Promise<void>;
   logout: () => void;
+  abandonPendingActivation: () => Promise<void>;
   updateUser: (data: Partial<User>) => void;
   isAuthenticated: boolean;
 }
@@ -47,7 +49,7 @@ function persistStudentSession(
   userData: User | null,
   token: string,
   activationStatus: StudentActivationStatus,
-  authProvider?: SocialAuthProvider
+  authProvider?: StudentAuthProvider
 ) {
   localStorage.setItem('token', token);
   localStorage.setItem('userType', 'student');
@@ -125,7 +127,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const loginStudentWithSso = async (idToken: string, authProvider?: SocialAuthProvider) => {
+  const loginStudentWithSso = async (idToken: string, authProvider?: StudentAuthProvider) => {
     try {
       const response = await api.post(
         '/auth/student/sso',
@@ -139,7 +141,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         throw new Error(response.data?.error || 'Erro ao fazer login');
       }
       const status = (response.data.activationStatus ?? 'PENDING') as StudentActivationStatus;
-      const provider = (response.data.authProvider ?? authProvider) as SocialAuthProvider | undefined;
+      const provider = (response.data.authProvider ?? authProvider) as StudentAuthProvider | undefined;
       const userData = (response.data.user ?? null) as User | null;
       persistStudentSession(userData, response.data.token, status, provider);
       setUser(userData);
@@ -153,10 +155,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const bindStudent = async (
     accessCode: string,
-    options?: { personalId?: string; confirmTransfer?: boolean; authProvider?: SocialAuthProvider }
+    options?: { personalId?: string; confirmTransfer?: boolean; authProvider?: StudentAuthProvider }
   ) => {
     try {
-      const storedProvider = localStorage.getItem('authProvider') as SocialAuthProvider | null;
+      const storedProvider = localStorage.getItem('authProvider') as StudentAuthProvider | null;
       const response = await api.post(
         '/auth/student/bind',
         {
@@ -199,6 +201,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setActivationStatus(null);
   }, []);
 
+  const abandonPendingActivation = useCallback(async () => {
+    const storedProvider = localStorage.getItem('authProvider') as StudentAuthProvider | null;
+    const storedStatus = localStorage.getItem('activationStatus');
+    const storedUser = parseStoredJson<User>(localStorage.getItem('user'));
+    const hasBoundStudent = Boolean(user?.id || storedUser?.id);
+    const isSocialProvider = storedProvider === 'google' || storedProvider === 'apple';
+    const shouldDeleteFirebase = storedStatus === 'PENDING' && !hasBoundStudent && !isSocialProvider;
+
+    // Apaga conta Firebase ANTES de limpar sessão — deleteUser exige usuário autenticado
+    try {
+      if (shouldDeleteFirebase) {
+        await deleteCurrentFirebaseUser();
+      } else {
+        await signOutFirebase();
+      }
+    } catch {
+      try {
+        await signOutFirebase();
+      } catch {
+        // best effort
+      }
+    }
+
+    void unregisterPushDevice();
+    clearAuthStorage();
+    setUser(null);
+    setUserType(null);
+    setActivationStatus(null);
+  }, [user]);
+
   const updateUser = (data: Partial<User>) => {
     if (!user) return;
     const next = { ...user, ...data };
@@ -222,6 +254,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         loginStudentWithSso,
         bindStudent,
         logout,
+        abandonPendingActivation,
         updateUser,
         isAuthenticated,
       }}
